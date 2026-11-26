@@ -5,8 +5,9 @@ from functools import partial
 import types
 import threading
 
+from django.conf import settings
 from django.db import transaction as django_db_transaction
-from django.db import DEFAULT_DB_ALIAS
+from django.db import DEFAULT_DB_ALIAS, connections
 
 performance_logger = logging.getLogger("bugsink.performance.db")
 local_storage = threading.local()
@@ -109,6 +110,16 @@ def durable_atomic(using=None, savepoint=True):
     if callable(using):
         return SuperDurableAtomic(DEFAULT_DB_ALIAS, savepoint, durable=True)(using)
     return SuperDurableAtomic(using, savepoint, durable=True)
+
+
+def assert_outside_immediate_atomic():
+    """Catch external communication holding a write lock during tests."""
+    if settings.I_AM_RUNNING != "TEST":
+        return
+
+    for connection in connections.all(initialized_only=True):
+        if any(isinstance(block, ImmediateAtomic) for block in connection.atomic_blocks):
+            raise AssertionError(f"Operation must run outside immediate_atomic (database '{connection.alias}').")
 
 
 def _start_transaction_under_autocommit_patched(self):

@@ -5,6 +5,7 @@ from requests.adapters import HTTPAdapter
 
 from .webhook_security import parse_webhook_url, pin_url_to_ip, validate_webhook_destination
 from bugsink.utils import assert_
+from bugsink.transaction import assert_outside_immediate_atomic
 
 
 MAX_WEBHOOK_RESPONSE_BYTES = 2000
@@ -76,6 +77,8 @@ def post_pinned(parsed, ip, *args, headers, **kwargs):
 class BaseWebhookBackend:
     @classmethod
     def safe_post(cls, webhook_url, *args, **kwargs):
+        assert_outside_immediate_atomic()
+
         # Ensure the carefully picked values in the below cannot be accidentally overwritten caller-side; complain
         # loudly if they accidentally are.
         assert_("allow_redirects" not in kwargs)
