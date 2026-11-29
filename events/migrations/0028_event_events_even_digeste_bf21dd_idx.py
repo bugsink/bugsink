@@ -4,9 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0027_event_project_digest_order"),
-        ("issues", "0025_alter_grouping_project_alter_issue_project"),
-        ("projects", "0016_reset_quota_exceeded_until"),
+        ('bsmain', '0003_add_description_to_authtoken'),  # Topological order
+        ("events", "0027_event_project_digest_order"),  # App predecessor
     ]
 
     operations = [

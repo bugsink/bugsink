@@ -12,7 +12,7 @@ def truncate_exception_type_128(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0010_issue_list_indexes"),
+        ("issues", "0010_issue_list_indexes"),  # Topological order
     ]
 
     operations = [

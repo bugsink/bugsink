@@ -7,9 +7,9 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('projects', '0018_project_grouping_mechanism'),
-        ('teams', '0002_team_teams_team_name_43e047_idx'),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+        ('issues', '0032_issue_issue_global_open_issue_issue_global_muted_and_more'),  # Topological order
+        ('projects', '0018_project_grouping_mechanism'),  # App predecessor
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Swappable user
     ]
 
     operations = [

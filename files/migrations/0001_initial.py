@@ -8,7 +8,9 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = []
+    dependencies = [
+        ('issues', '0013_fix_issue_stored_event_counts'),  # Topological order
+    ]
 
     operations = [
         migrations.CreateModel(

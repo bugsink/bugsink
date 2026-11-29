@@ -14,7 +14,7 @@ def reset_quota_exceeded_until(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("phonehome", "0004_installation_quota_exceeded_reason"),
+        ("phonehome", "0004_installation_quota_exceeded_reason"),  # Topological order
     ]
 
     operations = [

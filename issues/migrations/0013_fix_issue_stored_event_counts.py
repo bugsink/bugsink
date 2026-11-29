@@ -26,9 +26,8 @@ def fill_stored_event_count(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0012_alter_issue_calculated_type_and_more"),
-        # ("events", ... no need: since issues.0009_fill_stored_event_count is implied b/c we depend on issues.0012, we
-        # _know_ we can do the things we need to do.
+        ('tags', '0001_initial'),  # Topological order
+        ("issues", "0012_alter_issue_calculated_type_and_more"),  # App predecessor
     ]
 
     operations = [

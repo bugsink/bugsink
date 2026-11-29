@@ -4,7 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0017_project_issue_count"),
+        ('issues', '0029_grouping_mechanism'),  # Topological order
+        ("projects", "0017_project_issue_count"),  # App predecessor
     ]
 
     operations = [

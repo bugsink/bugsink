@@ -37,7 +37,7 @@ def populate_legacy_auth_tokens(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("bsmain", "0004_auth_token_capabilities"),
+        ("bsmain", "0004_auth_token_capabilities"),  # Topological order
     ]
 
     operations = [

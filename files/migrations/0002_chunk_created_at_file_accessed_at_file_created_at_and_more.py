@@ -5,7 +5,8 @@ import django.utils.timezone
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("files", "0001_initial"),
+        ('tags', '0005_alter_eventtag_project_alter_issuetag_project_and_more'),  # Topological order
+        ("files", "0001_initial"),  # App predecessor
     ]
 
     operations = [

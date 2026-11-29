@@ -6,8 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('issues', '0031_grouping_mechanism_unique'),
-        ('projects', '0018_project_grouping_mechanism'),
+        ('phonehome', '0007_installation_email_sending_diagnostics'),  # Topological order
+        ('issues', '0031_grouping_mechanism_unique'),  # App predecessor
     ]
 
     operations = [

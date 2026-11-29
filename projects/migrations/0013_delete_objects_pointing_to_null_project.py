@@ -36,11 +36,8 @@ def delete_objects_pointing_to_null_project(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0012_project_is_deleted"),
-        ("issues", "0024_turningpoint_project_alter_not_null"),
-        ("tags", "0004_alter_do_nothing"),
-        ("releases", "0002_release_releases_re_sort_ep_5c07c8_idx"),
-        ("events", "0021_alter_do_nothing"),
+        ('issues', '0024_turningpoint_project_alter_not_null'),  # Topological order
+        ("projects", "0012_project_is_deleted"),  # App predecessor
     ]
 
     operations = [

@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0006_artifactbundleassembly'),
+        ('phonehome', '0008_remotemessage_remotemessagepart'),  # Topological order
+        ('files', '0006_artifactbundleassembly'),  # App predecessor
     ]
 
     operations = [

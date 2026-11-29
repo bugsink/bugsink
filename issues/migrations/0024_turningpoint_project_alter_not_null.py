@@ -17,8 +17,7 @@ def delete_turningpoints_pointing_to_null_project(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0012_project_is_deleted"),
-        ("issues", "0023_turningpoint_set_project"),
+        ("issues", "0023_turningpoint_set_project"),  # Topological order
     ]
 
     operations = [

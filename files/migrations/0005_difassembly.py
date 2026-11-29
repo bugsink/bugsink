@@ -7,8 +7,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0004_alter_filemetadata_unique_together_and_more'),
-        ('projects', '0019_alter_project_name_and_more'),
+        ('bsmain', '0005_populate_legacy_auth_tokens'),  # Topological order
+        ('files', '0004_alter_filemetadata_unique_together_and_more'),  # App predecessor
     ]
 
     operations = [

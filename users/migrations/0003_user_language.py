@@ -4,7 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("users", "0002_user_theme_preference"),
+        ('alerts', '0003_messagingserviceconfig_last_failure_error_message_and_more'),  # Topological order
+        ("users", "0002_user_theme_preference"),  # App predecessor
     ]
 
     operations = [

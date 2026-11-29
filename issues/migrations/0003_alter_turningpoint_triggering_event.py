@@ -7,8 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0001_initial'),  # Defines Event, which we FK to below
-        ('issues', '0002_initial'),  # This is the previous migration
+        ('issues', '0002_initial'),  # Topological order
     ]
 
     operations = [

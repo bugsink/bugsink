@@ -12,7 +12,8 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('auth', '0012_alter_user_first_name_max_length'),
+        ('releases', '0001_initial'),  # Topological order
+        ('auth', '0012_alter_user_first_name_max_length'),  # Django dependency
     ]
 
     operations = [

@@ -12,7 +12,7 @@ def date_existing_errors(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0011_assembly_error_at'),
+        ('files', '0011_assembly_error_at'),  # Topological order
     ]
 
     operations = [

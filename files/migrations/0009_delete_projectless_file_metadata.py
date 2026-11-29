@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
     atomic = False
 
     dependencies = [
-        ("files", "0008_scope_legacy_file_metadata"),
+        ("files", "0008_scope_legacy_file_metadata"),  # Topological order
     ]
 
     operations = [

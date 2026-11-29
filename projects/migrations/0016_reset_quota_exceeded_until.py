@@ -14,7 +14,7 @@ def reset_quota_exceeded_until(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0015_project_quota_exceeded_reason"),
+        ("projects", "0015_project_quota_exceeded_reason"),  # Topological order
     ]
 
     operations = [

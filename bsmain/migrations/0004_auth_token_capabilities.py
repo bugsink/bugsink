@@ -8,9 +8,9 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('bsmain', '0003_add_description_to_authtoken'),
-        ('projects', '0019_alter_project_name_and_more'),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+        ('issues', '0033_remove_issue_issue_list_muted_and_more'),  # Topological order
+        ('bsmain', '0003_add_description_to_authtoken'),  # App predecessor
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Swappable user
     ]
 
     operations = [

@@ -38,10 +38,7 @@ def deactivate_existing_users(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("users", "0005_user_is_deactivated"),
-        ("bsmain", "0005_populate_legacy_auth_tokens"),
-        ("projects", "0019_alter_project_name_and_more"),
-        ("teams", "0002_team_teams_team_name_43e047_idx"),
+        ("users", "0005_user_is_deactivated"),  # Topological order
     ]
 
     operations = [

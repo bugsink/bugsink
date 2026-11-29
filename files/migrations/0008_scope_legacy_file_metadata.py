@@ -92,8 +92,7 @@ class Migration(migrations.Migration):
     atomic = False
 
     dependencies = [
-        ("files", "0007_chunk_storage_backend"),
-        ("events", "0030_backfill_event_counts_per_hour"),
+        ("files", "0007_chunk_storage_backend"),  # Topological order
     ]
 
     operations = [

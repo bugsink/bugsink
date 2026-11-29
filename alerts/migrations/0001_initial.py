@@ -7,7 +7,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("projects", "0011_fill_stored_event_count"),
+        ('issues', '0017_issue_list_indexes_must_start_with_project'),  # Topological order
     ]
 
     operations = [

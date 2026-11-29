@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("releases", "0001_initial"),
+        ('projects', '0003_project_projects_pr_name_11d782_idx'),  # Topological order
+        ("releases", "0001_initial"),  # App predecessor
     ]
 
     operations = [

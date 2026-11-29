@@ -5,7 +5,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("alerts", "0003_messagingserviceconfig_last_failure_error_message_and_more"),
+        ('events', '0024_remove_event_debug_info'),  # Topological order
+        ("alerts", "0003_messagingserviceconfig_last_failure_error_message_and_more"),  # App predecessor
     ]
 
     # This is the "once and for all" migration since we depend on kinds_choices rather than a list now

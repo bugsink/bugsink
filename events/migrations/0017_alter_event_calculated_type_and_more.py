@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0016_truncate_exception_type_128"),
+        ("events", "0016_truncate_exception_type_128"),  # Topological order
     ]
 
     operations = [

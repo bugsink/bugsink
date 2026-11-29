@@ -23,8 +23,8 @@ def recalculate_installation_next_quota_check(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("phonehome", "0005_reset_quota_exceeded_until"),
-        ("projects", "0017_project_issue_count"),
+        ('files', '0003_file_storage_backend'),  # Topological order
+        ("phonehome", "0005_reset_quota_exceeded_until"),  # App predecessor
     ]
 
     operations = [

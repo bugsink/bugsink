@@ -13,7 +13,9 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = []
+    dependencies = [
+        ('events', '0004_b_squashed'),  # Topological order
+    ]
 
     operations = [
         migrations.CreateModel(

@@ -7,8 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0005_difassembly'),
-        ('projects', '0019_alter_project_name_and_more'),
+        ('files', '0005_difassembly'),  # Topological order
     ]
 
     operations = [

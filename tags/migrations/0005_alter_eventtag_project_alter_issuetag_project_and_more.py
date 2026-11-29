@@ -5,9 +5,8 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        # Django came up with 0014, whatever the reason, I'm sure that 0013 is at least required (as per comments there)
-        ("projects", "0014_alter_projectmembership_project"),
-        ("tags", "0004_alter_do_nothing"),
+        ('releases', '0003_alter_release_project'),  # Topological order
+        ("tags", "0004_alter_do_nothing"),  # App predecessor
     ]
 
     operations = [

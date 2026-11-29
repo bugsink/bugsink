@@ -9,7 +9,9 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = []
+    dependencies = [
+        ('files', '0001_initial'),  # Topological order
+    ]
 
     operations = [
         migrations.CreateModel(

@@ -19,8 +19,8 @@ def fill_issue_count(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('projects', '0016_reset_quota_exceeded_until'),
-        ('issues', '0025_alter_grouping_project_alter_issue_project'),
+        ('events', '0028_event_events_even_digeste_bf21dd_idx'),  # Topological order
+        ('projects', '0016_reset_quota_exceeded_until'),  # App predecessor
     ]
 
     operations = [

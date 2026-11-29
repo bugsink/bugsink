@@ -12,7 +12,8 @@ def truncate_exception_type_128(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0004_b_squashed"),
+        ('projects', '0011_fill_stored_event_count'),  # Topological order
+        ("events", "0004_b_squashed"),  # App predecessor
     ]
 
     operations = [

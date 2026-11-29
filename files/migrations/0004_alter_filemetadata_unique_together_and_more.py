@@ -7,8 +7,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0003_file_storage_backend'),
-        ('projects', '0017_project_issue_count'),
+        ('phonehome', '0006_recalculate_installation_next_quota_check'),  # Topological order
+        ('files', '0003_file_storage_backend'),  # App predecessor
     ]
 
     operations = [

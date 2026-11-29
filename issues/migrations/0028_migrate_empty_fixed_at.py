@@ -29,7 +29,7 @@ def unmigrate_empty_fixed_at(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0027_issue_is_resolved_unconditionally"),
+        ("issues", "0027_issue_is_resolved_unconditionally"),  # Topological order
     ]
 
     operations = [

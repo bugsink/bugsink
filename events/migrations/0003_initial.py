@@ -7,8 +7,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('projects', '0001_initial'),  # Project model is defined here, since the present migration FKs to it we need it
-        ('events', '0002_initial'),  # This is the previous migration
+        ('events', '0002_initial'),  # Topological order
     ]
 
     operations = [

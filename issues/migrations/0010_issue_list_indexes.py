@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0009_fill_stored_event_count"),
+        ('events', '0019_event_storage_backend'),  # Topological order
+        ("issues", "0009_fill_stored_event_count"),  # App predecessor
     ]
 
     operations = [

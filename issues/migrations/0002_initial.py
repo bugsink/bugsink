@@ -8,9 +8,9 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('issues', '0001_initial'),  # This is the previous migration
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Defines AUTH_USER_MODEL, which we FK to below
-        ('projects', '0001_initial'),  # Defines Project, which we FK to below
+        ('events', '0003_initial'),  # Topological order
+        ('issues', '0001_initial'),  # App predecessor
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Swappable user
     ]
 
     operations = [

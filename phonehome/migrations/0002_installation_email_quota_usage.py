@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("phonehome", "0001_b_squashed_initial"),
+        ('events', '0023_event_remote_addr'),  # Topological order
+        ("phonehome", "0001_b_squashed_initial"),  # App predecessor
     ]
 
     operations = [
