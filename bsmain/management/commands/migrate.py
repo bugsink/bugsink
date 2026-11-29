@@ -1,11 +1,15 @@
 import time
 from django.core.management.commands.migrate import Command as DjangoMigrateCommand
 
+from bugsink.migration_autodetector import SharedMigrationAutodetector
+
 from . import monkey_patch_deconstruct
 monkey_patch_deconstruct()  # needed for migrate.py to avoid the warning about non-reflected changes
 
 
 class Command(DjangoMigrateCommand):
+    autodetector = SharedMigrationAutodetector
+
     # We override the default Django migrate command to add the elapsed time for each migration. (This could in theory
     # be achieved by using `--verbosity 2`, but that would also print a lot of other information that we don't want to
     # show.)
