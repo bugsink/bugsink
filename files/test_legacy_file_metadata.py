@@ -1,9 +1,12 @@
 import importlib
 import json
+from io import StringIO
 import tempfile
-from uuid import uuid4
+from uuid import UUID, uuid4
 from unittest.mock import patch
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
@@ -83,6 +86,110 @@ class LegacyFileMetadataMigrationTests(TransactionTestCase):
             project_id=other_project.pk, debug_id=debug_id, file_type="source_map")
         self.assertEqual(legacy_file.pk, rescued.file_id)
         self.assertEqual('{"legacy": true}', rescued.data)
+
+    def test_stops_reading_events_once_all_legacy_debug_ids_are_rescued(self):
+        project = Project.objects.create(name="test")
+        debug_id = uuid4()
+        file = self.File.objects.create(checksum="a" * 40, filename="old", size=3, data=b"old")
+        self.FileMetadata.objects.create(debug_id=debug_id, file_type="source_map", file=file, data="{}")
+        first = create_event(project=project, event_data={"debug_meta": {"images": [
+            {"debug_id": str(debug_id)},
+        ]}})
+        first.event_id = UUID(int=1)
+        first.save()
+        unread = create_event(project=project, event_data={})
+        unread.event_id = UUID(int=2)
+        unread.storage_backend = "must-not-read"
+        unread.save()
+
+        migration = importlib.import_module("files.migrations.0008_scope_legacy_file_metadata")
+        with patch.object(migration, "EVENT_BATCH_SIZE", 1):
+            self.migrate("0008_scope_legacy_file_metadata")
+
+        self.assertEqual(file.pk, self.FileMetadata.objects.get(project_id=project.pk, debug_id=debug_id).file_id)
+
+    def test_no_legacy_debug_ids_skips_event_scanning_and_reports_it(self):
+        project = Project.objects.create(name="test")
+        create_event(project=project, event_data={}, storage_backend="must-not-read")
+        file = self.File.objects.create(checksum="a" * 40, filename="old", size=3, data=b"old")
+        self.FileMetadata.objects.create(file=file, data="{}")
+
+        with self.assertLogs("bugsink.migrations", level="INFO") as logs:
+            self.migrate("0008_scope_legacy_file_metadata")
+
+        self.assertIn("skipping event scanning", "\n".join(logs.output))
+
+    def test_scan_timeout_is_shared_across_projects_and_command_can_finish_before_cleanup(self):
+        first_id, second_id = uuid4(), uuid4()
+        file = self.File.objects.create(checksum="a" * 40, filename="old", size=3, data=b"old")
+        for debug_id in (first_id, second_id):
+            self.FileMetadata.objects.create(debug_id=debug_id, file_type="dbg", file=file, data="{}")
+        events = []
+        payloads = {}
+        for name, debug_id in (("first", first_id), ("second", second_id), ("third", first_id)):
+            project = Project.objects.create(name=name)
+            payload = {"debug_meta": {"images": [{"debug_id": str(debug_id)}]}}
+            event = create_event(project=project, event_data=payload, storage_backend="slow")
+            events.append(event)
+            payloads[event.pk] = json.dumps(payload)
+
+        migration = importlib.import_module("files.migrations.0008_scope_legacy_file_metadata")
+        read = []
+        with patch.object(migration, "monotonic", return_value=0) as clock:
+            def open_payload(event_id, mode):
+                read.append(event_id)
+                clock.return_value += 20
+                return StringIO(payloads[event_id])
+
+            with patch.object(migration, "get_storage") as storage:
+                storage.return_value.open.side_effect = open_payload
+                with self.assertLogs("bugsink.migrations", level="INFO") as logs:
+                    self.migrate("0008_scope_legacy_file_metadata")
+
+                self.assertEqual([event.pk for event in events[:2]], read)
+                self.assertEqual(1, self.FileMetadata.objects.filter(project__isnull=False).count())
+                self.assertEqual(file.pk, self.FileMetadata.objects.get(project_id=events[0].project_id).file_id)
+                self.assertIn("timed out", "\n".join(logs.output))
+
+                # The command has the same budget, reports a timeout as failure, and keeps completed work.
+                clock.return_value = 0
+                with self.assertRaises(CommandError):
+                    call_command("scope_legacy_file_metadata", timeout=30, stdout=StringIO())
+                self.assertEqual(1, self.FileMetadata.objects.filter(project__isnull=False).count())
+
+                clock.return_value = 0
+                output = StringIO()
+                call_command("scope_legacy_file_metadata", timeout=100, stdout=output)
+
+        self.assertEqual(3, self.FileMetadata.objects.filter(project__isnull=False).count())
+        self.assertEqual(2, self.FileMetadata.objects.filter(project__isnull=True).count())
+        self.assertIn("100s timeout", output.getvalue())
+        self.assertIn("Finished event scanning", output.getvalue())
+        self.migrate("0010_require_project_for_file_metadata")
+        self.assertFalse(self.FileMetadata.objects.filter(project__isnull=True).exists())
+
+    def test_timeout_allows_upgrade_to_continue_and_cleanup_unrescued_metadata(self):
+        project = Project.objects.create(name="test")
+        debug_id = uuid4()
+        file = self.File.objects.create(checksum="a" * 40, filename="old", size=3, data=b"old")
+        self.FileMetadata.objects.create(debug_id=debug_id, file_type="dbg", file=file, data="{}")
+        payload = {"debug_meta": {"images": [{"debug_id": str(debug_id)}]}}
+        create_event(project=project, event_data=payload, storage_backend="slow")
+
+        migration = importlib.import_module("files.migrations.0008_scope_legacy_file_metadata")
+        with patch.object(migration, "monotonic", return_value=0) as clock:
+            def open_payload(event_id, mode):
+                clock.return_value = 31
+                return StringIO(json.dumps(payload))
+
+            with patch.object(migration, "get_storage") as storage:
+                storage.return_value.open.side_effect = open_payload
+                with self.assertLogs("bugsink.migrations", level="INFO") as logs:
+                    self.migrate("0010_require_project_for_file_metadata")
+
+        self.assertFalse(self.FileMetadata.objects.exists())
+        self.assertTrue(self.File.objects.filter(pk=file.pk).exists())
+        self.assertIn("Unrescued projectless metadata will be deleted", "\n".join(logs.output))
 
     def test_cleanup_removes_all_projectless_metadata_and_preserves_files(self):
         project = Project.objects.create(name="test")
