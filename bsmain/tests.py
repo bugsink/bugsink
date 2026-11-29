@@ -25,6 +25,8 @@ User = get_user_model()
 class MigrationShapeTestCase(SimpleTestCase):
     # Because of what a migration is we can't go back in time and retroactively fix these so we'll just document them.
     known_bad_mixed_data_schema_migrations = {
+        # Required singleton setup in the initial schema.
+        ("bsmain", "0006_c_squashed_main"),
         ("issues", "0024_turningpoint_project_alter_not_null"),
         ("phonehome", "0001_b_squashed_initial"),
         ("projects", "0017_project_issue_count"),
