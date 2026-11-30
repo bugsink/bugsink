@@ -213,6 +213,14 @@ def count_installation_periods_and_act_on_it(installation, now):
 
         check_again_after = max(1, min([check_after for (_, _, check_after, _) in states], default=1))
 
+        # Check at the next exact quota boundary, or sooner at the next 5% of monthly quota.
+        for _, _, remaining, (period, nr_of_periods, limit) in states:
+            if (period, nr_of_periods) == ("month", 1) and limit > 0:
+                monthly_count = limit - remaining
+                next_percentage = (monthly_count * 100 // limit // 5 + 1) * 5
+                next_boundary = (limit * next_percentage + 99) // 100  # round up to a whole event
+                check_again_after = max(1, min(check_again_after, next_boundary - monthly_count))
+
         installation.quota_exceeded_until = until  # note: never reset to None, but the `now <` will still just work
         installation.quota_exceeded_reason = json.dumps(threshold_info)
         installation.next_quota_check = digested_event_count + check_again_after
