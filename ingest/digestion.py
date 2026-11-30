@@ -9,6 +9,7 @@ import jsonschema
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import F, Sum
+from django.utils.module_loading import import_string
 
 from bugsink.app_settings import get_settings
 from bugsink.transaction import delay_on_commit
@@ -225,6 +226,12 @@ def count_installation_periods_and_act_on_it(installation, now):
         installation.quota_exceeded_reason = json.dumps(threshold_info)
         installation.next_quota_check = digested_event_count + check_again_after
         installation.save()  # conditional in the if-statement because no per-digest bookkeeping on the installation
+
+        if hook := get_settings().INSTALLATION_QUOTA_CHECK_HOOK:
+            callback = import_string(hook)
+            for _, _, remaining, quota in states:
+                _, _, quota_limit = quota
+                callback(now=now, usage=quota_limit - remaining, quota=quota)
 
     return True
 

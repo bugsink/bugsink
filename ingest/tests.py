@@ -1181,6 +1181,31 @@ class IngestViewTestCase(TransactionTestCase):
         self.assertEqual(3, installation.next_quota_check)
         self.assertIsNone(installation.quota_exceeded_until)
 
+    @override_settings(
+        MAX_EVENTS_PER_5_MINUTES=15_000,
+        MAX_EVENTS_PER_HOUR=15_000,
+        MAX_EVENTS_PER_MONTH=15_000,
+        INSTALLATION_QUOTA_CHECK_HOOK="quota.check",
+    )
+    @patch("ingest.digestion.import_string")
+    def test_installation_quota_hook_receives_usage_only_when_recounted(self, import_string):
+        now = timezone.now()
+        installation = Installation.objects.get()
+        project = self.quiet_project
+        create_event(project, timestamp=now - datetime.timedelta(seconds=1), project_digest_order=1)
+        project.digested_event_count = 1
+        project.save()
+
+        count_installation_periods_and_act_on_it(installation, now)
+
+        callback = import_string.return_value
+        callback.assert_any_call(now=now, usage=2, quota=("month", 1, 15_000))
+        self.assertEqual(3, callback.call_count)
+
+        callback.reset_mock()
+        count_installation_periods_and_act_on_it(installation, now)
+        callback.assert_not_called()
+
     def test_ingest_updates_stored_event_counts(self):
         request = self.request_factory.post("/api/1/store/")
         first_hour = datetime.datetime(2026, 6, 14, 12, 34, tzinfo=datetime.timezone.utc)
