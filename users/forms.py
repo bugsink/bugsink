@@ -2,8 +2,11 @@ import urllib.parse
 
 from django import forms
 from django.urls import reverse
-from django.contrib.auth.forms import UserCreationForm as BaseUserCreationForm, SetPasswordForm as BaseSetPasswordForm
+from django.contrib.auth.forms import (
+    UserCreationForm as BaseUserCreationForm, SetPasswordForm as BaseSetPasswordForm,
+    PasswordChangeForm as BasePasswordChangeForm)
 from django.core.validators import EmailValidator
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.contrib.auth import password_validation
@@ -140,6 +143,17 @@ class SetPasswordForm(BaseSetPasswordForm):
         if commit:
             self.user.save()
         return self.user
+
+
+class PasswordChangeForm(BasePasswordChangeForm):
+    def clean_old_password(self):
+        # Override, because the default implementation uses User.check_password() which may write, to update hashing
+        # algo. That method is also used for logins, where upgrading an existing hash is useful. Here validation happens
+        # outside the write transaction, and we'll replace the hash anyway (_change_ password), so we override using
+        # check_password rather than User.check_password.
+        if not check_password(self.cleaned_data["old_password"], self.user.password):
+            raise ValidationError(self.error_messages["password_incorrect"], code="password_incorrect")
+        return self.cleaned_data["old_password"]
 
 
 class PreferencesForm(ModelForm):

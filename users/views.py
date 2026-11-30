@@ -3,7 +3,6 @@ from urllib.parse import urlencode
 
 from django.contrib.auth import login
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.hashers import make_password
 from django.shortcuts import render, redirect, reverse
 from django.contrib.auth import get_user_model
@@ -24,7 +23,8 @@ from bugsink.utils import is_safe_next_url
 from bugsink.transaction import durable_atomic, immediate_atomic
 
 from .forms import (
-    UserCreationForm, ResendConfirmationForm, RequestPasswordResetForm, SetPasswordForm, PreferencesForm, UserEditForm)
+    UserCreationForm, ResendConfirmationForm, RequestPasswordResetForm, SetPasswordForm, PasswordChangeForm,
+    PreferencesForm, UserEditForm)
 from .models import EmailVerification
 from .tasks import send_confirm_email, send_reset_email
 
@@ -288,7 +288,6 @@ def preferences(request):
 
 
 @sensitive_post_parameters("old_password", "new_password1", "new_password2")
-@atomic_for_request_method
 # in the general case this is done by Middleware but we're under /accounts/, so we need it back.
 # not security-critical because we simply get a failure on request.user if this wasn't there, but still the right thing.
 @login_required
@@ -296,13 +295,16 @@ def change_password(request):
     user = request.user
     if request.method == 'POST':
         form = PasswordChangeForm(user, request.POST)
-
         if form.is_valid():
-            form.save()
-            update_session_auth_hash(request, user)
+            form.save(commit=False)  # hash without saving
+            with immediate_atomic():
+                # Note: _in principle_ the user here might have changed "under us" (e.g. deactivated, password changed)
+                # since it's request.user and comes from outside the transaction. However, the user has proven they knew
+                # the old password from "moments ago" and we update only the single field so this is fine.
+                user.save(update_fields=["password"])
+                update_session_auth_hash(request, user)
             messages.success(request, _("Password updated"))
             return redirect('preferences')
-
     else:
         form = PasswordChangeForm(user)
 
