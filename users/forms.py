@@ -126,11 +126,20 @@ class RequestPasswordResetForm(forms.Form):
 
 
 class SetPasswordForm(BaseSetPasswordForm):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, password_hash=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.password_hash = password_hash
         self.fields['new_password1'].help_text = "At least 8 characters"
 
         self.fields['new_password2'].help_text = None  # "Confirm password" is descriptive enough
+
+    def save(self, commit=True):
+        # These are User.set_password()'s assignments, with the hash already computed.
+        self.user.password = self.password_hash
+        self.user._password = self.cleaned_data['new_password1']
+        if commit:
+            self.user.save()
+        return self.user
 
 
 class PreferencesForm(ModelForm):
