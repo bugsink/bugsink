@@ -396,6 +396,24 @@ class ProjectDeletionTestCase(TransactionTestCase):
 
 class ProjectFormTestCase(TransactionTestCase):
 
+    def test_repository_url_can_be_saved_and_cleared(self):
+        project = Project.objects.create(name="Core")
+        for repository_url in ["https://github.com/example/core.git", "git@github.com:example/core.git", ""]:
+            form = ProjectForm(
+                data={
+                    "name": project.name,
+                    "repository_url": repository_url,
+                    "visibility": project.visibility,
+                    "retention_max_event_count": project.retention_max_event_count,
+                    "grouping_mechanism": project.grouping_mechanism,
+                },
+                instance=project,
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            form.save()
+            project.refresh_from_db()
+            self.assertEqual(project.repository_url, repository_url)
+
     def test_slug_is_read_only_on_edit(self):
         # Slug is exposed on the edit form for visibility but must not be editable: it's part of the issue's short
         # identifier, so changing it would break external references.

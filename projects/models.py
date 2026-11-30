@@ -82,6 +82,9 @@ class Project(models.Model):
     team = models.ForeignKey("teams.Team", blank=False, null=True, on_delete=models.SET_NULL)
 
     name = models.CharField(pgettext_lazy("Project", "Name"), max_length=255, blank=False, null=False)
+    repository_url = models.CharField(
+        _("Repository URL"), max_length=1000, blank=True, default="",
+        help_text=_("Stored for reference; no integration."))
     slug = models.SlugField(max_length=50, blank=False, null=False, unique=True)
     is_deleted = models.BooleanField(default=False)
 

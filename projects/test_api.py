@@ -81,13 +81,16 @@ class ProjectApiTests(TransactionTestCase):
         self.assertIn("name", r2.json())
 
     def test_create_and_retrieve(self):
+        repository_url = "https://github.com/example/core.git"
         r = self.client.post(
             reverse("api:project-list"),
-            {"team": str(self.team.id), "name": "Core", "visibility": "team_members"},
+            {"team": str(self.team.id), "name": "Core", "visibility": "team_members",
+             "repository_url": repository_url},
             format="json",
         )
         self.assertEqual(r.status_code, 201)
         pid = r.json()["id"]
+        self.assertEqual(r.json()["repository_url"], repository_url)
 
         r2 = self.client.get(reverse("api:project-detail", args=[pid]))
         self.assertEqual(r2.status_code, 200)
@@ -95,6 +98,11 @@ class ProjectApiTests(TransactionTestCase):
         self.assertEqual(body["name"], "Core")
         self.assertEqual(body["visibility"], "team_members")
         self.assertIn("dsn", body)  # read-only; present on detail
+        self.assertEqual(body["repository_url"], repository_url)
+
+        response = self.client.get(reverse("api:project-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["repository_url"], repository_url)
 
     def test_create_scopes_name_uniqueness_to_team(self):
         Project.objects.create(team=self.team, name="Backend")
@@ -141,6 +149,18 @@ class ProjectApiTests(TransactionTestCase):
         self.assertEqual(body["name"], "New")
         self.assertFalse(body["alert_on_unmute"])
 
+    def test_repository_url_can_store_a_git_remote_and_be_cleared(self):
+        project = Project.objects.create(team=self.team, name="Core")
+        url = reverse("api:project-detail", args=[project.id])
+        self.assertEqual(self.client.get(url).json()["repository_url"], "")
+
+        for repository_url in ["git@github.com:example/core.git", ""]:
+            response = self.client.patch(url, {"repository_url": repository_url}, format="json")
+            self.assertEqual(response.status_code, 200)
+            project.refresh_from_db()
+            self.assertEqual(project.repository_url, repository_url)
+            self.assertEqual(response.json()["repository_url"], repository_url)
+
     def test_patch_rejects_duplicate_name_in_team(self):
         Project.objects.create(team=self.team, name="Backend")
         project = Project.objects.create(team=self.team, name="Frontend")
@@ -178,7 +198,8 @@ class ProjectApiTests(TransactionTestCase):
 
     def test_personal_token_project_reads_require_accepted_project_membership(self):
         user = get_user_model().objects.create_user(username="project-reader")
-        member_project = Project.objects.create(team=self.team, name="Member project")
+        member_project = Project.objects.create(
+            team=self.team, name="Member project", repository_url="https://github.com/example/member.git")
         membership = ProjectMembership.objects.create(project=member_project, user=user, accepted=True)
 
         team = Team.objects.create(name="Readers team")
@@ -197,9 +218,11 @@ class ProjectApiTests(TransactionTestCase):
         self.assertEqual(200, response.status_code)
         self.assertEqual([member_project.id], [row["id"] for row in response.json()["results"]])
         self.assertEqual(member_project.dsn, response.json()["results"][0]["dsn"])
+        self.assertEqual(member_project.repository_url, response.json()["results"][0]["repository_url"])
         response = self.client.get(reverse("api:project-detail", args=[member_project.id]))
         self.assertEqual(200, response.status_code)
         self.assertEqual(member_project.dsn, response.json()["dsn"])
+        self.assertEqual(member_project.repository_url, response.json()["repository_url"])
         response = self.client.get(reverse("api:project-event-counts", args=[member_project.id]))
         self.assertEqual(200, response.status_code)
 
@@ -291,7 +314,7 @@ class ProjectApiTests(TransactionTestCase):
         )
         update_response = self.client.patch(
             reverse("api:project-detail", args=[project.id]),
-            {"name": "Forbidden update"},
+            {"name": "Forbidden update", "repository_url": "https://github.com/example/forbidden.git"},
             format="json",
         )
 
@@ -307,6 +330,7 @@ class ProjectApiTests(TransactionTestCase):
         )
         project.refresh_from_db()
         self.assertEqual("Member project", project.name)
+        self.assertEqual("", project.repository_url)
 
 
 class ExpansionTests(TransactionTestCase):
