@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0016_alter_grouping_unique_together"),
+        ("issues", "0016_alter_grouping_unique_together"),  # Topological order
     ]
 
     operations = [

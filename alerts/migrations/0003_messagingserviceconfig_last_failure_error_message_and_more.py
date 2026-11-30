@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('alerts', '0002_alter_messagingserviceconfig_project'),
+        ('phonehome', '0002_installation_email_quota_usage'),  # Topological order
+        ('alerts', '0002_alter_messagingserviceconfig_project'),  # App predecessor
     ]
 
     operations = [

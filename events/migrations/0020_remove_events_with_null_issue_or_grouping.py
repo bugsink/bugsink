@@ -21,12 +21,8 @@ def remove_events_with_null_fks(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0019_event_storage_backend"),
-
-        # "in principle" order shouldn't matter, because the various objects that are being deleted here are all "fully
-        # contained" by the .issue; to be safe, however, we depend on the below, because of Grouping.objects.delete()
-        # (which would set Event.grouping=NULL, which the present migration takes into account).
-        ("issues", "0020_remove_objects_with_null_issue"),
+        ('tags', '0003_remove_objects_with_null_issue'),  # Topological order
+        ("events", "0019_event_storage_backend"),  # App predecessor
     ]
 
     operations = [

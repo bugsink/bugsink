@@ -4,7 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("phonehome", "0006_recalculate_installation_next_quota_check"),
+        ('issues', '0031_grouping_mechanism_unique'),  # Topological order
+        ("phonehome", "0006_recalculate_installation_next_quota_check"),  # App predecessor
     ]
 
     operations = [

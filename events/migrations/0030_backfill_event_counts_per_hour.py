@@ -141,7 +141,7 @@ def unbackfill_event_counts_per_hour(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0029_event_counts_per_hour_models"),
+        ("events", "0029_event_counts_per_hour_models"),  # Topological order
     ]
 
     operations = [

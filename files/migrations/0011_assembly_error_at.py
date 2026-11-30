@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0010_require_project_for_file_metadata'),
+        ('files', '0010_require_project_for_file_metadata'),  # Topological order
     ]
 
     operations = [

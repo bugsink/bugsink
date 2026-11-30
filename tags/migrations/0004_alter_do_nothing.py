@@ -5,8 +5,8 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0021_alter_do_nothing"),
-        ("tags", "0003_remove_objects_with_null_issue"),
+        ('events', '0021_alter_do_nothing'),  # Topological order
+        ("tags", "0003_remove_objects_with_null_issue"),  # App predecessor
     ]
 
     operations = [

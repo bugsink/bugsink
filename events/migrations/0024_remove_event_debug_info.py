@@ -6,7 +6,8 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0023_event_remote_addr"),
+        ('releases', '0004_fix_indexes'),  # Topological order
+        ("events", "0023_event_remote_addr"),  # App predecessor
     ]
 
     operations = [

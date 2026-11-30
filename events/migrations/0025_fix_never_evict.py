@@ -11,7 +11,8 @@ def fix_never_evict(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0024_remove_event_debug_info"),
+        ('alerts', '0004_alter_messagingserviceconfig_kind'),  # Topological order
+        ("events", "0024_remove_event_debug_info"),  # App predecessor
     ]
 
     operations = [

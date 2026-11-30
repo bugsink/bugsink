@@ -26,7 +26,8 @@ def set_mechanism_independent_groupings(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0029_grouping_mechanism"),
+        ('projects', '0018_project_grouping_mechanism'),  # Topological order
+        ("issues", "0029_grouping_mechanism"),  # App predecessor
     ]
 
     operations = [

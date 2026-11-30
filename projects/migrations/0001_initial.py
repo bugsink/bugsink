@@ -8,6 +8,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
+        ('ingest', '0001_set_sqlite_wal'),  # Topological order
     ]
 
     operations = [

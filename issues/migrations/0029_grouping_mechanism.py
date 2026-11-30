@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0028_migrate_empty_fixed_at"),
+        ("issues", "0028_migrate_empty_fixed_at"),  # Topological order
     ]
 
     operations = [

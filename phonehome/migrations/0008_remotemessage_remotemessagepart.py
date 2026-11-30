@@ -7,7 +7,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('phonehome', '0007_installation_email_sending_diagnostics'),
+        ('files', '0006_artifactbundleassembly'),  # Topological order
+        ('phonehome', '0007_installation_email_sending_diagnostics'),  # App predecessor
     ]
 
     operations = [

@@ -8,13 +8,8 @@ import django.utils.timezone
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0003_initial"),  # the previous migration
-        ("issues", "0001_initial"),  # This defines the Grouping model, which the below FKs to
-
-        # Additionally, Django auto-detected the below, presumably because we add a (project, event_id) unique
-        # constraint. However, we don't actually depend on this migration when adding that constraint, so we don't need
-        # to depend on it here.
-        # ("projects", "0002_b_squashed_initial"),
+        ('ingest', '0002_initial'),  # Topological order
+        ("events", "0003_initial"),  # App predecessor
     ]
 
     operations = [

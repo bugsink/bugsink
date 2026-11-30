@@ -5,7 +5,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("files", "0009_delete_projectless_file_metadata"),
+        ("files", "0009_delete_projectless_file_metadata"),  # Topological order
     ]
 
     operations = [

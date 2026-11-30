@@ -18,7 +18,7 @@ def remove_objects_with_null_issue(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("tags", "0002_no_cascade"),
+        ("tags", "0002_no_cascade"),  # Topological order
     ]
 
     operations = [

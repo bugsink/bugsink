@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('events', '0001_initial'),
+        ('events', '0001_initial'),  # Topological order
     ]
 
     operations = [

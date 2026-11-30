@@ -16,7 +16,7 @@ def fill_stored_event_count(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0010_project_stored_event_count"),
+        ("projects", "0010_project_stored_event_count"),  # Topological order
     ]
 
     operations = [

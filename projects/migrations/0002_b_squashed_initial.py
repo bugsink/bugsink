@@ -8,9 +8,9 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ("teams", "0001_b_squashed_initial"),  # defines the Team model, which we have a FK to
-        ("projects", "0001_initial"),  # this is the previous migration
+        ('teams', '0001_b_squashed_initial'),  # Topological order
+        ("projects", "0001_initial"),  # App predecessor
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Swappable user
     ]
 
     operations = [

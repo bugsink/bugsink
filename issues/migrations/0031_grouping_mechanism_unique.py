@@ -4,7 +4,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0030_grouping_mechanism_data"),
+        ("issues", "0030_grouping_mechanism_data"),  # Topological order
     ]
 
     operations = [

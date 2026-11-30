@@ -7,9 +7,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0028_event_events_even_digeste_bf21dd_idx'),
-        ('issues', '0025_alter_grouping_project_alter_issue_project'),
-        ('projects', '0017_project_issue_count'),
+        ('files', '0004_alter_filemetadata_unique_together_and_more'),  # Topological order
+        ('events', '0028_event_events_even_digeste_bf21dd_idx'),  # App predecessor
     ]
 
     operations = [

@@ -25,6 +25,8 @@ User = get_user_model()
 class MigrationShapeTestCase(SimpleTestCase):
     # Because of what a migration is we can't go back in time and retroactively fix these so we'll just document them.
     known_bad_mixed_data_schema_migrations = {
+        # Required singleton setup in the initial schema.
+        ("bsmain", "0006_c_squashed_main"),
         ("issues", "0024_turningpoint_project_alter_not_null"),
         ("phonehome", "0001_b_squashed_initial"),
         ("projects", "0017_project_issue_count"),
@@ -65,6 +67,25 @@ class MigrationShapeTestCase(SimpleTestCase):
         )
 
         return has_data_operation and has_schema_operation
+
+
+class MigrationOrderingTestCase(SimpleTestCase):
+    historical_tail = ("users", "0006_deactivate_existing_users")
+
+    def test_main_migrations_have_one_execution_order(self):
+        loader = MigrationLoader(None)
+        main = {key for key in loader.graph.nodes if key[0] in settings.BUGSINK_APPS and key[0] != "snappea"}
+        ordered = sorted(main, key=lambda key: len(loader.graph.forwards_plan(key)))
+        for previous, current in zip(ordered, ordered[1:]):
+            self.assertIn(previous, loader.graph.nodes[current].dependencies,
+                          f"{current} must depend on the preceding main migration {previous}")
+
+    def test_new_main_migrations_live_in_bsmain(self):
+        loader = MigrationLoader(None, replace_migrations=False)
+        historical = set(loader.graph.forwards_plan(self.historical_tail))
+        unexpected = {key for key in loader.disk_migrations if key not in historical
+                      and key[0] in settings.BUGSINK_APPS and key[0] not in {"bsmain", "snappea"}}
+        self.assertEqual(set(), unexpected, "New main-database migrations belong in bsmain")
 
 
 class SystemChecksTestCase(SimpleTestCase):

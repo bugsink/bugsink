@@ -4,7 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0022_alter_event_project'),
+        ('files', '0002_chunk_created_at_file_accessed_at_file_created_at_and_more'),  # Topological order
+        ('events', '0022_alter_event_project'),  # App predecessor
     ]
 
     operations = [

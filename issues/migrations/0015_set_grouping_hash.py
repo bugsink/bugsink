@@ -12,7 +12,7 @@ def set_grouping_hash(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0014_grouping_grouping_key_hash"),
+        ("issues", "0014_grouping_grouping_key_hash"),  # Topological order
     ]
 
     operations = [

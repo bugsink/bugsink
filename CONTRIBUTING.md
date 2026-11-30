@@ -140,6 +140,18 @@ would keep the write transaction open longer. Define tasks with `@shared_task`, 
 the task depends on committed DB state use `delay_on_commit(task, ...)` rather than calling `.delay(...)` inside the
 transaction.
 
+### Migrations
+
+The main database has one migration order across all Bugsink apps. App directories
+organize the code; their database histories are not independent. Put new main-database
+migrations in `bsmain` and depend on the previous main migration.
+
+Snappea has its own database and migration chain; the above does not apply to it.
+
+The existing migration operations and data conversions remain in their original files.
+Their dependencies establish the shared order. Do not edit an old callback merely to
+make a new replacement easier to write.
+
 ### Linting and code quality
 
 #### Ruff

@@ -11,7 +11,8 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Defines AUTH_USER_MODEL, which we use
+        ('phonehome', '0001_b_squashed_initial'),  # Topological order
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),  # Swappable user
     ]
 
     operations = [

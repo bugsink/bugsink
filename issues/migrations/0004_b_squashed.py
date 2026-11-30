@@ -6,8 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("projects", "0002_b_squashed_initial"),
-        ("issues", "0003_alter_turningpoint_triggering_event"),
+        ('projects', '0002_b_squashed_initial'),  # Topological order
+        ("issues", "0003_alter_turningpoint_triggering_event"),  # App predecessor
     ]
 
     operations = [

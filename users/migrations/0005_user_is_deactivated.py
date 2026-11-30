@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '0004_alter_user_language'),
+        ('files', '0012_date_existing_assembly_errors'),  # Topological order
+        ('users', '0004_alter_user_language'),  # App predecessor
     ]
 
     operations = [

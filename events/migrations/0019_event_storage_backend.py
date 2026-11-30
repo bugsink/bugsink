@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0018_remove_event_has_exception_remove_event_has_logentry"),
+        ("events", "0018_remove_event_has_exception_remove_event_has_logentry"),  # Topological order
     ]
 
     operations = [

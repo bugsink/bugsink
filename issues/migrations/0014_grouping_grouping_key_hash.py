@@ -4,7 +4,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0013_fix_issue_stored_event_counts"),
+        ('bsmain', '0002_cachedmodelcount'),  # Topological order
+        ("issues", "0013_fix_issue_stored_event_counts"),  # App predecessor
     ]
 
     operations = [

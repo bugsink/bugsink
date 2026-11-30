@@ -6,7 +6,8 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("ingest", "0001_set_sqlite_wal"),
+        ('issues', '0003_alter_turningpoint_triggering_event'),  # Topological order
+        ("ingest", "0001_set_sqlite_wal"),  # App predecessor
     ]
 
     operations = [

@@ -6,7 +6,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("files", "0002_chunk_created_at_file_accessed_at_file_created_at_and_more"),
+        ('projects', '0017_project_issue_count'),  # Topological order
+        ("files", "0002_chunk_created_at_file_accessed_at_file_created_at_and_more"),  # App predecessor
     ]
 
     operations = [

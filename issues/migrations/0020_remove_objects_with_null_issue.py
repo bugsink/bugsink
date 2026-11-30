@@ -18,7 +18,7 @@ def remove_objects_with_null_issue(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0019_alter_grouping_grouping_key_hash"),
+        ("issues", "0019_alter_grouping_grouping_key_hash"),  # Topological order
     ]
 
     operations = [

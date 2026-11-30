@@ -28,7 +28,7 @@ def turningpoint_set_project(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("issues", "0022_turningpoint_project"),
+        ("issues", "0022_turningpoint_project"),  # Topological order
     ]
 
     operations = [
