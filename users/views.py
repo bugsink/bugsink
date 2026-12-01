@@ -280,7 +280,8 @@ def reset_password(request, token=None):
 # not security-critical because we simply get a failure on request.user if this wasn't there, but still the right thing.
 @login_required
 def preferences(request):
-    user = request.user
+    # Middleware loaded request.user before this transaction; another writer may have changed the user since.
+    user = User.objects.get(pk=request.user.pk)
     if request.method == 'POST':
         form = PreferencesForm(request.POST, instance=user)
 

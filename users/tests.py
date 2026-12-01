@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from datetime import timedelta
 from io import StringIO
 from importlib import import_module
@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from bugsink.app_settings import CB_ANYBODY, get_settings, override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from bugsink.transaction import immediate_atomic
 from bsmain.models import AuthToken
 from projects.models import Project, ProjectMembership, ProjectRole
 from teams.models import Team, TeamMembership, TeamRole
@@ -366,6 +367,32 @@ class CreateSetPasswordLinkCommandTestCase(TransactionTestCase):
 
 
 class PreferencesPasswordTestCase(TransactionTestCase):
+    def test_saving_preferences_does_not_restore_a_password_changed_after_authentication(self):
+        user = User.objects.create_user(username="preferences@example.com", password="OldSecurePassw0rd!")
+        self.client.force_login(user)
+        user.set_password("NewSecurePassw0rd!")
+        new_password_hash = user.password
+
+        @contextmanager
+        def change_password_before_write():
+            # Middleware has loaded request.user; another writer changes the password before the view takes the lock.
+            with immediate_atomic():
+                User.objects.filter(pk=user.pk).update(password=new_password_hash)
+            with immediate_atomic():
+                yield
+
+        with patch("bugsink.decorators.immediate_atomic", change_password_before_write):
+            response = self.client.post(reverse("preferences"), {
+                "send_email_alerts": "False", "theme_preference": "dark", "language": "en",
+            })
+
+        self.assertRedirects(response, reverse("preferences"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertFalse(user.send_email_alerts)
+        self.assertEqual("dark", user.theme_preference)
+        self.assertEqual("en", user.language)
+        self.assertEqual(new_password_hash, user.password)
+
     def test_change_password_page_can_change_own_password(self):
         user = User.objects.create_user(
             username="preferences@example.com",
