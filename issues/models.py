@@ -165,6 +165,8 @@ class Issue(models.Model):
             .distinct()\
             .order_by("key__key")
 
+        # Query per key to limit fetched values even for high-cardinality tags; a single query could load millions.
+        # See cd7f3978 for the performance comparison and why the single-query approach was reverted.
         for d in ds:
             issue_tags = [
                 issue_tag
