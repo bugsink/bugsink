@@ -5,7 +5,7 @@ import sentry_sdk
 
 
 def capture_stacktrace(message):
-    """Capture the current stacktrace as an error-level log message."""
+    """Send an error message with the current stack trace, even when attach_stacktrace is disabled."""
     stacktrace = current_stacktrace()
     stacktrace["frames"].pop()  # Remove the last frame, which is the present function
 
