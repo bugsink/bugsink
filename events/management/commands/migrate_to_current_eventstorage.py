@@ -59,6 +59,8 @@ class Command(BaseCommand):
                     else:
                         with current_storage.open(event.id, 'r') as source:
                             source_data = source.read()
+                        # A failed batch can roll back DB changes but leave events pointing at deleted source files.
+                        # The typical migration moves data out of the DB, where rollback preserves the source.
                         current_storage.delete(event.id)
 
                     if target_storage is None:
