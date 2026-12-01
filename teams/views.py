@@ -15,7 +15,7 @@ from users.models import EmailVerification
 from bugsink.app_settings import get_settings, CB_ANYBODY, CB_ADMINS, CB_MEMBERS
 from bugsink.decorators import login_exempt, atomic_for_request_method
 from bugsink.invite_links import email_not_sent_invite_link_notice, manual_invite_link_notice
-from bugsink.transaction import immediate_atomic
+from bugsink.transaction import delay_on_commit, immediate_atomic
 from bugsink.utils import email_backend_delivers_mail
 
 from .models import (
@@ -211,12 +211,12 @@ def _render_team_members(request, team, invite_link_notice=None):
 def _send_team_invite_email(user, team_pk):
     """Send an email to a user inviting them to a team; (for new users this includes the email-verification link)"""
     if user.is_active:
-        send_team_invite_email.delay(user.email, team_pk)
+        delay_on_commit(send_team_invite_email, user.email, team_pk)
     else:
         # this happens for new (in this view) users, but also for users who have been invited before but have
         # not yet accepted the invite. In the latter case, we just send a fresh email
         verification = EmailVerification.objects.create(user=user, email=user.username)
-        send_team_invite_email_new_user.delay(user.email, team_pk, verification.token)
+        delay_on_commit(send_team_invite_email_new_user, user.email, team_pk, verification.token)
 
 
 def _create_team_invite_link(user, team_pk, create_account_setup_link):
