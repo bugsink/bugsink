@@ -288,6 +288,7 @@ def _global_issue_list_pt_2(request, accessible_project_ids, state_filter, unapp
     })
 
 
+@durable_atomic()
 def event_by_id(request, event_pk):
     # a view that allows to link straight to an event by (internal or external) id. This comes with the cost of a bunch
     # more queries and a Http redirect when actually visited, but [a] for internal id, it has the advantage of not
