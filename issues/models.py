@@ -27,6 +27,7 @@ from .utils import (
     get_title_for_exception_type_and_value, LOG_MESSAGE_TYPE)
 
 from .tasks import delete_issue_deps
+from bugsink.query_checks import query_location_limit
 
 
 class IncongruentStateException(Exception):
@@ -150,6 +151,7 @@ class Issue(models.Model):
         # because you're well past "this is something I can eyeball-analyse" territory at that point.
         return self._get_issue_tags(25, "Other...")
 
+    @query_location_limit(100)  # The key limit below bounds the deliberate per-key queries.
     def _get_issue_tags(self, other_cutoff, other_label):
         result = []
 
