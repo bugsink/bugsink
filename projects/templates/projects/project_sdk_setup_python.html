@@ -35,12 +35,15 @@ pip install sentry-sdk
         </div>
 
 {% code %}:::python
+import logging
+
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 sentry_sdk.init(
     "{{ dsn }}",
+    integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
 
-    send_default_pii=True,
     max_request_body_size="always",
 
     # Setting up the release is highly recommended. The SDK will try to
