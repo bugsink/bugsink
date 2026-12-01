@@ -118,6 +118,8 @@ DEFAULTS = {
     # Private/undocumented extension API:
     "EXTRA_URLCONF_MODULES": [],
     "SYSTEM_WARNING_PROVIDERS": [],
+    # Called with (now, usage, (period_name, nr_of_periods, quota_limit))
+    "INSTALLATION_QUOTA_CHECK_HOOK": None,
 }
 
 

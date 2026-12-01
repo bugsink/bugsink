@@ -1138,6 +1138,74 @@ class IngestViewTestCase(TransactionTestCase):
         self.assertEqual(now + relativedelta(months=1), installation.quota_exceeded_until)
         self.assertEqual('["month", 1, 3]', installation.quota_exceeded_reason)
 
+    @override_settings(MAX_EVENTS_PER_5_MINUTES=15_000, MAX_EVENTS_PER_HOUR=15_000)
+    def test_installation_quota_checks_aim_for_five_percent_boundaries(self):
+        now = timezone.now()
+        installation = Installation.objects.get()
+        project = self.quiet_project
+        create_event(project, timestamp=now - datetime.timedelta(days=1), project_digest_order=1)
+        last_event = create_event(project, timestamp=now - datetime.timedelta(minutes=1), project_digest_order=2)
+
+        for limit, existing_count, expected_next_check in [
+            (15_000, 11_850, 12_000),  # approaching 80%
+            (15_000, 11_999, 12_750),  # at 80%, aim for 85%
+            (23, 17, 19),  # 80% of 23 is 18.4: check at event 19
+        ]:
+            with self.subTest(limit=limit, existing_count=existing_count):
+                last_event.project_digest_order = existing_count
+                last_event.save()
+                project.digested_event_count = existing_count
+                project.save()
+                installation.next_quota_check = 0
+                installation.save()
+
+                with override_settings(MAX_EVENTS_PER_MONTH=limit):
+                    self.assertTrue(count_installation_periods_and_act_on_it(installation, now))
+
+                installation.refresh_from_db()
+                self.assertEqual(expected_next_check, installation.next_quota_check)
+                self.assertIsNone(installation.quota_exceeded_until)
+
+    @override_settings(MAX_EVENTS_PER_5_MINUTES=3, MAX_EVENTS_PER_HOUR=15_000, MAX_EVENTS_PER_MONTH=15_000)
+    def test_installation_quota_checks_do_not_skip_a_nearer_short_term_limit(self):
+        now = timezone.now()
+        installation = Installation.objects.get()
+        project = self.quiet_project
+        create_event(project, timestamp=now - datetime.timedelta(seconds=1), project_digest_order=1)
+        project.digested_event_count = 1
+        project.save()
+
+        self.assertTrue(count_installation_periods_and_act_on_it(installation, now))
+
+        installation.refresh_from_db()
+        self.assertEqual(3, installation.next_quota_check)
+        self.assertIsNone(installation.quota_exceeded_until)
+
+    @override_settings(
+        MAX_EVENTS_PER_5_MINUTES=15_000,
+        MAX_EVENTS_PER_HOUR=15_000,
+        MAX_EVENTS_PER_MONTH=15_000,
+        INSTALLATION_QUOTA_CHECK_HOOK="quota.check",
+    )
+    @patch("ingest.digestion.import_string")
+    def test_installation_quota_hook_receives_usage_only_when_recounted(self, import_string):
+        now = timezone.now()
+        installation = Installation.objects.get()
+        project = self.quiet_project
+        create_event(project, timestamp=now - datetime.timedelta(seconds=1), project_digest_order=1)
+        project.digested_event_count = 1
+        project.save()
+
+        count_installation_periods_and_act_on_it(installation, now)
+
+        callback = import_string.return_value
+        callback.assert_any_call(now=now, usage=2, quota=("month", 1, 15_000))
+        self.assertEqual(3, callback.call_count)
+
+        callback.reset_mock()
+        count_installation_periods_and_act_on_it(installation, now)
+        callback.assert_not_called()
+
     def test_ingest_updates_stored_event_counts(self):
         request = self.request_factory.post("/api/1/store/")
         first_hour = datetime.datetime(2026, 6, 14, 12, 34, tzinfo=datetime.timezone.utc)

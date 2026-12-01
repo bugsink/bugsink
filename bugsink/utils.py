@@ -58,7 +58,7 @@ def sends_email_as_bugsink_but_is_not_hosted_on_bugsink(from_email, allowed_host
     return not any(str(host).strip().lower().lstrip(".").endswith("bugsink.com") for host in allowed_hosts)
 
 
-def send_rendered_email(subject, base_template_name, recipient_list, context=None):
+def send_rendered_email(subject, base_template_name, recipient_list, context=None, *, count_toward_quota=True):
     from phonehome.models import Installation
 
     # Clean up; Django will do the same: https://github.com/django/django/blob/main/django/core/mail/message.py#L354
@@ -90,7 +90,7 @@ def send_rendered_email(subject, base_template_name, recipient_list, context=Non
         )
         return
 
-    if not Installation.check_and_inc_email_quota(timezone.now()):
+    if count_toward_quota and not Installation.check_and_inc_email_quota(timezone.now()):
         logger.warning(
             "Email quota exceeded; not sending email with subject '%s' to %s",
             subject,
