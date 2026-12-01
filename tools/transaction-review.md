@@ -22,6 +22,10 @@ For example, fetching a model before taking the writer lock and saving it inside
 the lock can overwrite another writer's changes, including fields absent from
 the submitted form. Locking only the save does not prevent that.
 
+Middleware loads `request.user` before the view's transaction. Its `save()` is
+disabled, including when a form tries to save it. For writes, fetch a fresh User
+inside `immediate_atomic` before binding the form or applying changes.
+
 A useful finding explains that sequence and its concrete, negative consequence.
 Merely identifying a crossing is not enough.
 

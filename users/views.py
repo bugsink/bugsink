@@ -315,11 +315,12 @@ def change_password(request):
         if form.is_valid():
             form.save(commit=False)  # hash without saving
             with immediate_atomic():
-                # Note: _in principle_ the user here might have changed "under us" (e.g. deactivated, password changed)
-                # since it's request.user and comes from outside the transaction. However, the user has proven they knew
-                # the old password from "moments ago" and we update only the single field so this is fine.
-                user.save(update_fields=["password"])
-                update_session_auth_hash(request, user)
+                fresh_user = User.objects.get(pk=user.pk)
+                fresh_user.password = user.password
+                # Preserve set_password's value for Django's password-change hooks and token invalidation.
+                fresh_user._password = user._password
+                fresh_user.save(update_fields=["password"])
+                update_session_auth_hash(request, fresh_user)
             messages.success(request, _("Password updated"))
             return redirect('preferences')
     else:

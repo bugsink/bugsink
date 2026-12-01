@@ -20,6 +20,7 @@ from bsmain.models import AuthToken
 from projects.models import Project, ProjectMembership, ProjectRole
 from teams.models import Team, TeamMembership, TeamRole
 
+from .forms import PreferencesForm
 from .models import EmailVerification
 
 
@@ -367,6 +368,30 @@ class CreateSetPasswordLinkCommandTestCase(TransactionTestCase):
 
 
 class PreferencesPasswordTestCase(TransactionTestCase):
+    def test_middleware_user_cannot_be_saved_directly_or_through_a_form(self):
+        user = User.objects.create_user(username="preferences@example.com")
+        self.client.force_login(user)
+        response = self.client.get(reverse("preferences"))
+        cached_user = response.wsgi_request.user
+        form = PreferencesForm({
+            "send_email_alerts": "False", "theme_preference": "dark", "language": "en",
+        }, instance=cached_user)
+        self.assertTrue(form.is_valid(), form.errors)
+
+        with immediate_atomic():
+            with self.assertRaisesMessage(RuntimeError, "Do not save request.user"):
+                cached_user.save(update_fields=["theme_preference"])
+            with self.assertRaisesMessage(RuntimeError, "Do not save request.user"):
+                form.save()
+
+            fresh_user = User.objects.get(pk=user.pk)
+            self.assertEqual("system", fresh_user.theme_preference)
+            fresh_user.theme_preference = "light"
+            fresh_user.save(update_fields=["theme_preference"])
+
+        user.refresh_from_db()
+        self.assertEqual("light", user.theme_preference)
+
     def test_saving_preferences_does_not_restore_a_password_changed_after_authentication(self):
         user = User.objects.create_user(username="preferences@example.com", password="OldSecurePassw0rd!")
         self.client.force_login(user)
