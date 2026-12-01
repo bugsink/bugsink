@@ -160,10 +160,12 @@ class Issue(models.Model):
             # not too many, and it's actually useful (and maybe even what you expect).
             base_qs = self.tags
 
+        # Each displayed key costs a query. 100 keys is already more than a useful overview needs,
+        # so stop there even if events contain many more.
         ds = base_qs.values("key")\
             .annotate(count_sum=models.Sum("count"))\
             .distinct()\
-            .order_by("key__key")
+            .order_by("key__key")[:100]
 
         # Query per key to limit fetched values even for high-cardinality tags; a single query could load millions.
         # See cd7f3978 for the performance comparison and why the single-query approach was reverted.

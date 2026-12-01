@@ -159,6 +159,21 @@ class StoreTagsTestCase(TransactionTestCase):
         self.assertEqual(IssueTag.objects.filter(issue=self.issue).count(), 512)
 
 
+class IssueTagDisplayTestCase(TransactionTestCase):
+    def test_many_tag_keys_do_not_make_the_overview_query_every_key(self):
+        project = Project.objects.create(name="Test Project")
+        issue, _ = get_or_create_issue(project)
+        event = create_event(project, issue=issue)
+        store_tags(event, issue, {f"key-{i:03d}": "value" for i in range(101)})
+
+        for attribute in ("tags_summary", "tags_all"):
+            with self.subTest(attribute=attribute):
+                # One query lists the keys; each displayed key needs one more query for its values.
+                with self.assertNumQueries(101):
+                    groups = getattr(issue, attribute)
+                self.assertEqual([f"key-{i:03d}" for i in range(100)], [group[0].key.key for group in groups])
+
+
 class DigestTagsTestCase(TransactionTestCase):
     def test_auto_ip_address(self):
         project = Project.objects.create(name="Test Project")
