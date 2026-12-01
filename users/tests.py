@@ -13,7 +13,7 @@ from django.test import Client, override_settings as override_django_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from bugsink.app_settings import get_settings, override_settings
+from bugsink.app_settings import CB_ANYBODY, get_settings, override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bsmain.models import AuthToken
 from projects.models import Project, ProjectMembership, ProjectRole
@@ -38,6 +38,38 @@ class AccountEntryPointsTestCase(TransactionTestCase):
         user.refresh_from_db()
         self.assertIsNotNone(user.last_login)
         self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+    def test_signup_without_email_verification_logs_in_the_new_user(self):
+        get_settings()
+        with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=False):
+            response = self.client.post(reverse("signup"), {
+                "username": "signup@example.com",
+                "password1": "SecureSignupPassword2026!", "password2": "SecureSignupPassword2026!",
+            })
+
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        user = User.objects.get(username="signup@example.com")
+        self.assertEqual(user.username, user.email)
+        self.assertTrue(user.is_active)
+        self.assertTrue(user.check_password("SecureSignupPassword2026!"))
+        self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+    def test_signup_with_email_verification_sends_a_confirmation(self):
+        get_settings()
+        with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=True):
+            response = self.client.post(reverse("signup"), {
+                "username": "pending@example.com",
+                "password1": "SecureSignupPassword2026!", "password2": "SecureSignupPassword2026!",
+            })
+
+        self.assertEqual(200, response.status_code)
+        user = User.objects.get(username="pending@example.com")
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.check_password("SecureSignupPassword2026!"))
+        verification = EmailVerification.objects.get(user=user)
+        self.assertEqual([user.email], mail.outbox[0].to)
+        self.assertIn(verification.token, mail.outbox[0].body)
+        self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_welcome_command_sends_a_password_setup_link(self):
         user = User.objects.create_user(username="welcome@example.com", email="welcome@example.com", is_active=False)

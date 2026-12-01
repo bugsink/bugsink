@@ -98,32 +98,39 @@ def user_edit(request, user_pk):
 
 
 @sensitive_post_parameters("password1", "password2")
-@atomic_for_request_method
 def signup(request):
     if get_settings().USER_REGISTRATION != CB_ANYBODY:
         raise Http404("User self-registration is not allowed.")
 
+    password_hash = None
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        password = request.POST.get("password1")
+        if password:
+            password_hash = make_password(password)
 
-        if form.is_valid():
-            if get_settings().USER_REGISTRATION_VERIFY_EMAIL:
-                user = form.save(commit=False)
-                user.is_active = False
-                user.save()
+    atomic = immediate_atomic if request.method == 'POST' else durable_atomic
+    with atomic():
+        if request.method == 'POST':
+            form = UserCreationForm(request.POST, password_hash=password_hash)
 
-                verification = EmailVerification.objects.create(user=user, email=user.username)
-                delay_on_commit(send_confirm_email, user.username, verification.token)
+            if form.is_valid():
+                if get_settings().USER_REGISTRATION_VERIFY_EMAIL:
+                    user = form.save(commit=False)
+                    user.is_active = False
+                    user.save()
 
-                return render(request, "users/confirm_email_sent.html", {"email": user.username})
+                    verification = EmailVerification.objects.create(user=user, email=user.username)
+                    delay_on_commit(send_confirm_email, user.username, verification.token)
 
-            user = form.save()
-            login(request, user)
-            return redirect('home')
-    else:
-        form = UserCreationForm()
+                    return render(request, "users/confirm_email_sent.html", {"email": user.username})
 
-    return render(request, "signup.html", {"form": form})
+                user = form.save()
+                login(request, user)
+                return redirect('home')
+        else:
+            form = UserCreationForm()
+
+        return render(request, "signup.html", {"form": form})
 
 
 @atomic_for_request_method
