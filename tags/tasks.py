@@ -1,10 +1,10 @@
-from django.db.models import Q
+from django.db.models import Exists, OuterRef
 
 from snappea.decorators import shared_task
 
 from bugsink.moreiterutils import batched
 from bugsink.transaction import immediate_atomic, delay_on_commit
-from tags.models import TagValue, TagKey, EventTag, IssueTag, _or_join, prune_tagvalues
+from tags.models import TagValue, TagKey, EventTag, IssueTag, prune_tagvalues
 
 VACUUM_TAGS_BATCH_SIZE = 10_000
 VACUUM_EVENTLESS_ISSUETAGS_BATCH_SIZE = 2048
@@ -156,41 +156,27 @@ def vacuum_eventless_issuetags_batch(min_id=0):
     #
     # This task aims to reconcile that, in a delayed and resumable fashion.
 
-    # Empirically determined: at this size, each batch is approx .3s (local dev, sqlite); Note that we're "nearer to the
-    # edge of the object-graph" than for e.g. even-retention, so we can both afford bigger batches (less cascading
-    # effects per item) as well as need bigger batches (because there are more expected items in a fanning-out
-    # object-graph).
-
-    # Community wisdom (says ChatGPT, w/o source): queries with dozens of OR clauses can slow down significantly. 64 is
-    # a safe, batch size that avoids planner overhead and keeps things fast across databases.
+    # Empirically determined: at this size, each batch is approx 60ms (local dev, sqlite, all tags stale); Note that
+    # we're "nearer to the edge of the object-graph" than for e.g. even-retention, so we can both afford bigger
+    # batches (less cascading effects per item) as well as need bigger batches (because there are more expected items
+    # in a fanning-out object-graph).
 
     with immediate_atomic():
+        matching_eventtags = EventTag.objects.filter(
+            issue_id=OuterRef('issue_id'),
+            value_id=OuterRef('value_id'),
+        )
         issue_tag_infos = list(
             IssueTag.objects
             .filter(id__gt=min_id)
             .order_by('id')
-            .values('id', 'issue_id', 'value_id')[:VACUUM_EVENTLESS_ISSUETAGS_BATCH_SIZE]
+            .annotate(in_use=Exists(matching_eventtags))
+            .values('id', 'value_id', 'in_use')[:VACUUM_EVENTLESS_ISSUETAGS_BATCH_SIZE]
         )
 
+        # The inner batch is for the IN clauses below (SQLite may only allow 999 parameters per query).
         for issue_tag_infos_batch in batched(issue_tag_infos, VACUUM_EVENTLESS_ISSUETAGS_INNER_BATCH_SIZE):
-            matching_eventtags = _or_join([
-                Q(issue_id=it['issue_id'], value_id=it['value_id']) for it in issue_tag_infos_batch
-            ])
-
-            if matching_eventtags:
-                in_use_issue_value_pairs = set(
-                    EventTag.objects
-                    .filter(matching_eventtags)
-                    .values_list('issue_id', 'value_id')
-                )
-            else:
-                in_use_issue_value_pairs = set()
-
-            stale_issuetags = [
-                it
-                for it in issue_tag_infos_batch
-                if (it['issue_id'], it['value_id']) not in in_use_issue_value_pairs
-            ]
+            stale_issuetags = [it for it in issue_tag_infos_batch if not it['in_use']]
 
             if stale_issuetags:
                 IssueTag.objects.filter(id__in=[it['id'] for it in stale_issuetags]).delete()
