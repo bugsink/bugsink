@@ -48,12 +48,8 @@ func main() {
     err := sentry.Init(sentry.ClientOptions{
         Dsn: "{{ dsn }}",
 
-        SendDefaultPII: true,
-
         EnableTracing: false,
         TracesSampleRate: 0,
-        DisableLogs: true,
-        DisableMetrics: true,
         DisableClientReports: true,
     })
     if err != nil {
