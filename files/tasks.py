@@ -171,6 +171,7 @@ def assemble_dif(assembly_id, chunk_checksums, filename):
         with immediate_atomic():
             if not assemblies.exists():
                 return
+            File.objects.filter(pk=file.pk).update(accessed_at=timezone.now())
             FileMetadata.objects.get_or_create(
                 project_id=assembly.project_id,
                 debug_id=assembly.debug_id,
