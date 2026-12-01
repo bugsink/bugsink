@@ -64,11 +64,11 @@ def defer_commit_hooks(using):
     """Run commit callbacks after transaction cleanup and semaphore release."""
     connection = django_db_transaction.get_connection(using)
     original = connection.run_and_clear_commit_hooks
-    requested = False
+    django_requested_commit_hook_run = False
 
     def defer():
-        nonlocal requested
-        requested = True
+        nonlocal django_requested_commit_hook_run
+        django_requested_commit_hook_run = True
 
     connection.run_and_clear_commit_hooks = defer
     try:
@@ -76,7 +76,7 @@ def defer_commit_hooks(using):
     finally:
         connection.run_and_clear_commit_hooks = original
 
-    if requested:
+    if django_requested_commit_hook_run:
         original()
 
 
