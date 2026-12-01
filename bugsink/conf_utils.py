@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlparse, unquote
 
 
@@ -99,6 +100,7 @@ def eat_your_own_dogfood(sentry_dsn, **kwargs):
     See https://www.bugsink.com/docs/dogfooding/
     """
     import sentry_sdk.serializer
+    from sentry_sdk.integrations.logging import LoggingIntegration
     sentry_sdk.serializer.MAX_DATABAG_DEPTH = float("inf")
     sentry_sdk.serializer.MAX_DATABAG_BREADTH = float("inf")
 
@@ -107,13 +109,12 @@ def eat_your_own_dogfood(sentry_dsn, **kwargs):
 
     default_kwargs = {
         "dsn": sentry_dsn,
+        "integrations": [LoggingIntegration(level=None, event_level=logging.ERROR)],
 
         # Don't event types which are not supported by Bugsink:
         "traces_sample_rate": 0,
         "send_client_reports": False,
         "auto_session_tracking": False,
-
-        "send_default_pii": True,
 
         # see (e.g.) https://github.com/getsentry/sentry-python/issues/377 for why this is necessary; I really really
         # dislike Sentry's silent dropping of local variables; let's see whether "just send everything" makes for

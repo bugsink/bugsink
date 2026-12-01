@@ -70,27 +70,7 @@ ISSUE_LIST_SORTS = {
 }
 
 
-class EagerPaginator(Paginator):
-    # Eager meaning non-lazy; this is a paginator that doesn't postpone the query (implicit in object_list) until the
-    # last moment (i.e. when the page is actually rendered). Prompted by the following unhappy combination of facts:
-    # * failure in evaluation in the object_list (in my case interrupt, but since this is DB-related: could be anything)
-    # * usage of sentry_sdk (when dogfooding)
-    # * sentry_sdk's serializer sees a Sequence (Page is a subclass of that) and proceeds accordingly ("fancily")
-    # * evaluating the qs and putting it in a list (caching) is in Page.__getitem__ only
-    # together, this means that sentry_sdk's serializer will again try to evaulate the QS, right after (and because),
-    # this failed, in an attempt to serialize local vars. When that happens: again. Etc.
-    #
-    # I'm blaming Django, btw: if you implement Sequence, don't do database stuff to get elements.
-    #
-    # On the now-removed lazyness: when you generate a page, you're going to display it, so just do that right away.
-
-    def _get_page(self, *args, **kwargs):
-        object_list = args[0]
-        object_list = list(object_list)
-        return Page(object_list, *(args[1:]), **kwargs)
-
-
-class KnownCountPaginator(EagerPaginator):
+class KnownCountPaginator(Paginator):
     """optimization: we know the total count of the queryset, so we can avoid a count() query"""
     # see also: bugsink/api_pagination.py for an alternative approach
 
@@ -116,7 +96,7 @@ class UncountablePage(Page):
         return (self.paginator.per_page * (self.number - 1)) + len(self.object_list)
 
 
-class UncountablePaginator(EagerPaginator):
+class UncountablePaginator(Paginator):
     """optimization: counting is too expensive; to be used in a template w/o .count and .last"""
     # see also: bugsink/api_pagination.py for an alternative approach
 

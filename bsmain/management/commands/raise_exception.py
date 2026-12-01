@@ -1,4 +1,4 @@
-from sentry_sdk.hub import GLOBAL_HUB
+import sentry_sdk
 
 from django.core.management.base import BaseCommand
 
@@ -14,9 +14,8 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        from sentry_sdk import set_tag
-        set_tag("foo", "bar")
-        set_tag("baz", "1")
+        sentry_sdk.set_tag("foo", "bar")
+        sentry_sdk.set_tag("baz", "1")
 
         a = b = c = d = ee = f = g = h = i = j = 0  # noqa (unused in code, simply 10 variables to check MAX_DATABAG_*)
 
@@ -24,7 +23,7 @@ class Command(BaseCommand):
             # The sentry client "tries hard" to get the release from the environment (including git); I have found the
             # following to be a workable way to set the release to None. (But I have checked that, in the absence of
             # .git, the release is set to None by default by the Python sentry sdk.)
-            GLOBAL_HUB.client.options['release'] = None
+            sentry_sdk.get_client().options['release'] = None
 
         try:
             self.raise_exception("Exception raised on purpose - 2")
