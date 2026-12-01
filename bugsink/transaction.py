@@ -188,7 +188,14 @@ class ImmediateAtomic(SuperDurableAtomic):
             connection._start_transaction_under_autocommit = types.MethodType(
                 _start_transaction_under_autocommit_patched, connection)
 
-        super(ImmediateAtomic, self).__enter__()
+        try:
+            super(ImmediateAtomic, self).__enter__()
+        except BaseException:
+            # Failed entry never calls __exit__, so restore the patched method here.
+            if hasattr(self, "_start_transaction_under_autocommit_original"):
+                connection._start_transaction_under_autocommit = self._start_transaction_under_autocommit_original
+                del self._start_transaction_under_autocommit_original
+            raise
 
         if connection.vendor != 'sqlite':
             # we just do a "select the first row" query on the ContentType table to make sure we have a global write
