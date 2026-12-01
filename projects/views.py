@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 
 from django.shortcuts import get_object_or_404, redirect, render
-from django.db import models
+from django.db import models, transaction
 from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.core.exceptions import PermissionDenied
 from django.contrib.auth import get_user_model
@@ -20,7 +20,7 @@ from teams.models import TeamMembership, Team, TeamRole
 from bugsink.app_settings import get_settings, CB_ANYBODY, CB_MEMBERS, CB_ADMINS
 from bugsink.decorators import login_exempt, atomic_for_request_method
 from bugsink.invite_links import email_not_sent_invite_link_notice, manual_invite_link_notice
-from bugsink.transaction import immediate_atomic
+from bugsink.transaction import delay_on_commit, immediate_atomic
 from bugsink.utils import assert_, email_backend_delivers_mail
 
 from alerts.models import MessagingServiceConfig, get_alert_service_backend_class, get_alert_service_kind_choices
@@ -262,12 +262,12 @@ def _render_project_members(request, project, invite_link_notice=None):
 def _send_project_invite_email(user, project_pk):
     """Send an email to a user inviting them to a project; (for new users this includes the email-verification link)"""
     if user.is_active:
-        send_project_invite_email.delay(user.email, project_pk)
+        delay_on_commit(send_project_invite_email, user.email, project_pk)
     else:
         # this happens for new (in this view) users, but also for users who have been invited before but have
         # not yet accepted the invite. In the latter case, we just send a fresh email
         verification = EmailVerification.objects.create(user=user, email=user.username)
-        send_project_invite_email_new_user.delay(user.email, project_pk, verification.token)
+        delay_on_commit(send_project_invite_email_new_user, user.email, project_pk, verification.token)
 
 
 def _create_project_invite_link(user, project_pk, create_account_setup_link):
@@ -538,7 +538,7 @@ def project_alerts_setup(request, project_pk):
         elif action == "test":
             service = MessagingServiceConfig.objects.get(project=project_pk, id=service_id)
             service_backend = service.get_backend()
-            service_backend.send_test_message()
+            transaction.on_commit(service_backend.send_test_message)
             messages.success(
                 request, "Test message sent; check the configured service to see if it arrived.")
 

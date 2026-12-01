@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.db import connection
 
-from bugsink.transaction import durable_atomic, immediate_atomic
+from bugsink.transaction import durable_atomic, immediate_atomic, assert_outside_immediate_atomic
 from bugsink.version import __version__
 from bugsink.app_settings import get_settings
 
@@ -140,6 +140,8 @@ def _make_message_body():
 
 
 def _send_message(message):
+    assert_outside_immediate_atomic()
+
     url = "https://www.bugsink.com/phonehome/v1/"
 
     def post(timeout):

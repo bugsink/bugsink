@@ -665,6 +665,21 @@ class ProjectScopedActionTestCase(TransactionTestCase):
         self.assertTrue(MessagingServiceConfig.objects.filter(id=other_service.id).exists())
 
     @patch("alerts.service_backends.webhook_security._resolve_ip_addresses", return_value={"162.159.135.232"})
+    @patch("alerts.service_backends.base.post_pinned")
+    def test_alert_service_sends_test_message(self, mock_post, mock_resolve):
+        service = MessagingServiceConfig.objects.create(
+            project=self.project, kind="discord", display_name="Alerts",
+            config=json.dumps({"webhook_url": "https://discord.com/api/webhooks/test"}),
+        )
+
+        response = self.client.post(reverse("project_alerts_setup", args=[self.project.id]), {
+            "action": f"test:{service.id}",
+        })
+
+        self.assertContains(response, "Test message sent")
+        mock_post.assert_called_once()
+
+    @patch("alerts.service_backends.webhook_security._resolve_ip_addresses", return_value={"162.159.135.232"})
     def test_add_and_edit_alert_service(self, mock_resolve):
         alerts_url = reverse("project_alerts_setup", args=[self.project.id])
         webhook_url = "https://discord.com/api/webhooks/test"

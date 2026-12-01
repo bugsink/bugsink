@@ -20,7 +20,7 @@ from bugsink.app_settings import get_settings, CB_ANYBODY
 from bugsink.decorators import atomic_for_request_method
 from bugsink.middleware import get_chosen_language
 from bugsink.utils import is_safe_next_url
-from bugsink.transaction import durable_atomic, immediate_atomic
+from bugsink.transaction import delay_on_commit, durable_atomic, immediate_atomic
 
 from .forms import (
     UserCreationForm, ResendConfirmationForm, RequestPasswordResetForm, SetPasswordForm, PasswordChangeForm,
@@ -104,7 +104,7 @@ def signup(request):
                 user.save()
 
                 verification = EmailVerification.objects.create(user=user, email=user.username)
-                send_confirm_email.delay(user.username, verification.token)
+                delay_on_commit(send_confirm_email, user.username, verification.token)
 
                 return render(request, "users/confirm_email_sent.html", {"email": user.username})
 
@@ -163,7 +163,7 @@ def resend_confirmation(request):
                 raise Http404("This account is not awaiting email confirmation.")
 
             verification = EmailVerification.objects.create(user=user, email=user.username)
-            send_confirm_email.delay(user.username, verification.token)
+            delay_on_commit(send_confirm_email, user.username, verification.token)
             return render(request, "users/confirm_email_sent.html", {"email": user.username})
     else:
         form = ResendConfirmationForm(data=request.GET)
@@ -187,7 +187,7 @@ def request_reset_password(request):
             # We reuse email-verification tokens for password resets and initial password setup after invitations.
             # Both use mailbox access to prove account ownership.
             verification = EmailVerification.objects.create(user=user, email=user.username)
-            send_reset_email.delay(user.username, verification.token)
+            delay_on_commit(send_reset_email, user.username, verification.token)
             return render(request, "users/reset_password_email_sent.html", {"email": user.username})
 
     else:
