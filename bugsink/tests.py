@@ -666,6 +666,26 @@ class TestAtomicTransactions(TransactionTestCase):
 
         self.assertEqual(["committed"], callbacks)
 
+    def test_commit_callback_runs_when_transaction_exit_fails_after_commit(self):
+        seen = []
+
+        def fail_recording_transaction_time(using, stat, took):
+            # ImmediateAtomic records its timing after Django has committed.
+            if stat == "immediate_transaction":
+                raise ValueError("Exit failed after commit")
+
+        with patch("bugsink.transaction.inc_stat", side_effect=fail_recording_transaction_time):
+            with self.assertRaisesMessage(ValueError, "Exit failed after commit"):
+                with immediate_atomic():
+                    user_id = User.objects.create(username="committed").pk
+                    transaction.on_commit(lambda: seen.append(User.objects.filter(pk=user_id).exists()))
+
+        with immediate_atomic():
+            deleted, _ = User.objects.filter(pk=user_id).delete()
+
+        self.assertEqual(1, deleted)
+        self.assertEqual([True], seen)
+
     def test_failing_commit_callback_preserves_read_transaction_mode(self):
         if connection.vendor != "sqlite":
             self.skipTest("Checks SQLite transaction modes")

@@ -75,9 +75,8 @@ def defer_commit_hooks(using):
         yield
     finally:
         connection.run_and_clear_commit_hooks = original
-
-    if django_requested_commit_hook_run:
-        original()
+        if django_requested_commit_hook_run:
+            original()
 
 
 class SuperDurableAtomic(django_db_transaction.Atomic):
