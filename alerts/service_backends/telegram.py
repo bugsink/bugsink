@@ -101,13 +101,16 @@ def _safe_html(text):
     return html.escape(text)
 
 
-def _store_failure_info(service_config_id, exception, response=None, bot_token=None):
+def _store_failure_info(service_config_id, settings_used, exception, response=None, bot_token=None):
     """Store failure information in the MessagingServiceConfig with immediate_atomic"""
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
 
             error_message = str(exception)
             if bot_token:
@@ -144,13 +147,16 @@ def _store_failure_info(service_config_id, exception, response=None, bot_token=N
             pass
 
 
-def _store_success_info(service_config_id):
+def _store_success_info(service_config_id, settings_used):
     """Clear failure information on successful operation"""
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
             config.clear_failure_status()
             config.save()
         except MessagingServiceConfig.DoesNotExist:
@@ -211,13 +217,13 @@ def telegram_backend_send_test_message(
 
         result.raise_for_status()
 
-        _store_success_info(service_config_id)
+        _store_success_info(service_config_id, config)
     except requests.RequestException as e:
         response = getattr(e, "response", None)
-        _store_failure_info(service_config_id, e, response, bot_token)
+        _store_failure_info(service_config_id, config, e, response, bot_token)
 
     except Exception as e:
-        _store_failure_info(service_config_id, e, bot_token=bot_token)
+        _store_failure_info(service_config_id, config, e, bot_token=bot_token)
 
 
 @shared_task
@@ -259,13 +265,13 @@ def telegram_backend_send_alert(
 
         result.raise_for_status()
 
-        _store_success_info(service_config_id)
+        _store_success_info(service_config_id, config)
     except requests.RequestException as e:
         response = getattr(e, "response", None)
-        _store_failure_info(service_config_id, e, response, bot_token)
+        _store_failure_info(service_config_id, config, e, response, bot_token)
 
     except Exception as e:
-        _store_failure_info(service_config_id, e, bot_token=bot_token)
+        _store_failure_info(service_config_id, config, e, bot_token=bot_token)
 
 
 class TelegramBackend(BaseWebhookBackend):

@@ -49,13 +49,16 @@ def _safe_markdown(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("*", "\\*").replace("_", "\\_")
 
 
-def _store_failure_info(service_config_id, exception, response=None):
+def _store_failure_info(service_config_id, settings_used, exception, response=None):
     """Store failure information in the MessagingServiceConfig with immediate_atomic"""
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
 
             config.last_failure_timestamp = timezone.now()
             config.last_failure_error_type = type(exception).__name__
@@ -84,13 +87,16 @@ def _store_failure_info(service_config_id, exception, response=None):
             pass
 
 
-def _store_success_info(service_config_id):
+def _store_success_info(service_config_id, settings_used):
     """Clear failure information on successful operation"""
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
             config.clear_failure_status()
             config.save()
         except MessagingServiceConfig.DoesNotExist:
@@ -147,13 +153,13 @@ def slack_backend_send_test_message(project_name, display_name, service_config_i
 
         result.raise_for_status()
 
-        _store_success_info(service_config_id)
+        _store_success_info(service_config_id, config)
     except requests.RequestException as e:
         response = getattr(e, 'response', None)
-        _store_failure_info(service_config_id, e, response)
+        _store_failure_info(service_config_id, config, e, response)
 
     except Exception as e:
-        _store_failure_info(service_config_id, e)
+        _store_failure_info(service_config_id, config, e)
 
 
 @shared_task
@@ -237,13 +243,13 @@ def slack_backend_send_alert(
 
         result.raise_for_status()
 
-        _store_success_info(service_config_id)
+        _store_success_info(service_config_id, config)
     except requests.RequestException as e:
         response = getattr(e, 'response', None)
-        _store_failure_info(service_config_id, e, response)
+        _store_failure_info(service_config_id, config, e, response)
 
     except Exception as e:
-        _store_failure_info(service_config_id, e)
+        _store_failure_info(service_config_id, config, e)
 
 
 class SlackBackend(BaseWebhookBackend):
