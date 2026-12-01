@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 
 from django.shortcuts import get_object_or_404, redirect, render
-from django.db import models
+from django.db import models, transaction
 from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.core.exceptions import PermissionDenied
 from django.contrib.auth import get_user_model
@@ -538,7 +538,7 @@ def project_alerts_setup(request, project_pk):
         elif action == "test":
             service = MessagingServiceConfig.objects.get(project=project_pk, id=service_id)
             service_backend = service.get_backend()
-            service_backend.send_test_message()
+            transaction.on_commit(service_backend.send_test_message)
             messages.success(
                 request, "Test message sent; check the configured service to see if it arrived.")
 
