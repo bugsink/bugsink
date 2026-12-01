@@ -1,13 +1,15 @@
+from contextlib import redirect_stdout
 from datetime import timedelta
 from io import StringIO
 from importlib import import_module
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
-from django.test import Client
+from django.test import Client, override_settings as override_django_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -23,6 +25,7 @@ from .models import EmailVerification
 User = get_user_model()
 
 
+@override_django_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class AccountEntryPointsTestCase(TransactionTestCase):
     def test_login_updates_last_login_and_starts_a_session(self):
         user = User.objects.create_user(username="login@example.com", password="SecureLoginPassword2026!")
@@ -35,6 +38,17 @@ class AccountEntryPointsTestCase(TransactionTestCase):
         user.refresh_from_db()
         self.assertIsNotNone(user.last_login)
         self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+    def test_welcome_command_sends_a_password_setup_link(self):
+        user = User.objects.create_user(username="welcome@example.com", email="welcome@example.com", is_active=False)
+
+        with redirect_stdout(StringIO()):
+            call_command("send_welcome_email", email=user.email, reason="Your account is ready")
+
+        verification = EmailVerification.objects.get(user=user)
+        self.assertEqual([user.email], mail.outbox[0].to)
+        self.assertIn(verification.token, mail.outbox[0].body)
+        self.assertIn("Your account is ready", mail.outbox[0].body)
 
 
 class UserDeactivationTestCase(TransactionTestCase):
