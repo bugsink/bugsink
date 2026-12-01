@@ -37,11 +37,12 @@ from bugsink.moreiterutils import batched
 from bugsink.app_settings import override_settings as bugsink_override_settings
 from bugsink.streams import MaxLengthExceeded
 
-from .models import Chunk, File, FileMetadata, get_file_metadata_for_debug_ids, _binary_to_bytes
+from .models import ArtifactBundleAssembly, Chunk, File, FileMetadata, get_file_metadata_for_debug_ids, _binary_to_bytes
 from .minidump import event_threads_for_process_state
 from .storage_registry import override_object_storages
 from .tasks import (
-    assemble_file, create_chunk, create_file_from_local_file, find_in_code_debug_ids,
+    assemble_artifact_bundle, assemble_file, create_chunk, create_file_from_local_file, extract_zip_entry_to_file,
+    find_in_code_debug_ids,
     process_artifact_bundle, vacuum_files_sync,
 )
 from .views import CHUNK_UPLOAD_SIZE
@@ -504,6 +505,55 @@ class FilesTests(TransactionTestCase):
         checksum = sha1(contents, usedforsecurity=False).hexdigest()
         Chunk.objects.create(checksum=checksum, size=len(contents), data=contents)
         return checksum
+
+    def test_artifact_bundle_does_not_register_files_after_its_project_is_deleted(self):
+        contents = b"example source"
+        checksum = self.create_artifact_bundle({
+            "source.js": (contents, {"type": "source", "headers": {"debug-id": str(uuid4())}}),
+        })
+        ArtifactBundleAssembly.objects.create(project=self.project, checksum=checksum)
+
+        def delete_project_during_extraction(*args, **kwargs):
+            result = extract_zip_entry_to_file(*args, **kwargs)
+            with immediate_atomic():
+                self.project.delete_deferred()
+            return result
+
+        # Leave the project marked for deletion while its cleanup task waits to run.
+        with patch("projects.models.delete_project_deps.delay"):
+            with patch("files.tasks.extract_zip_entry_to_file", delete_project_during_extraction):
+                assemble_artifact_bundle(checksum, [checksum], [self.project.pk])
+
+        self.project.refresh_from_db()
+        self.assertTrue(self.project.is_deleted)
+        self.assertFalse(FileMetadata.objects.filter(project=self.project).exists())
+        self.assertFalse(File.objects.filter(checksum=sha1(contents, usedforsecurity=False).hexdigest()).exists())
+
+    def test_artifact_bundle_still_registers_files_for_projects_not_deleted_during_extraction(self):
+        other_project = Project.objects.create(name="Keep me")
+        contents = b"shared source"
+        debug_id = uuid4()
+        checksum = self.create_artifact_bundle({
+            "source.js": (contents, {"type": "source", "headers": {"debug-id": str(debug_id)}}),
+        })
+        for project in (self.project, other_project):
+            ArtifactBundleAssembly.objects.create(project=project, checksum=checksum)
+
+        def delete_project_during_extraction(*args, **kwargs):
+            result = extract_zip_entry_to_file(*args, **kwargs)
+            with immediate_atomic():
+                self.project.delete_deferred()
+            return result
+
+        with patch("projects.models.delete_project_deps.delay"):
+            with patch("files.tasks.extract_zip_entry_to_file", delete_project_during_extraction):
+                assemble_artifact_bundle(checksum, [checksum], [self.project.pk, other_project.pk])
+
+        metadata = FileMetadata.objects.get(debug_id=debug_id)
+        self.assertEqual(other_project.pk, metadata.project_id)
+        self.assertEqual(contents, metadata.file.get_raw_data())
+        self.assertEqual(
+            "ok", ArtifactBundleAssembly.objects.get(project=other_project, checksum=checksum).state)
 
     @patch("files.tasks.FILE_BULK_BATCH_SIZE", 2)
     def test_artifact_bundle_reuses_files_and_metadata(self):

@@ -9,6 +9,8 @@ from os.path import basename
 from django.utils import timezone
 from django.db.models import Count, Sum, Q
 
+from projects.models import Project
+
 from compat.timestamp import parse_timestamp
 from snappea.decorators import shared_task
 from sentry.assemble import ChunkFileState
@@ -291,47 +293,51 @@ def process_artifact_bundle(bundle_checksum, chunk_checksums, project_ids):
                         prepared_files.append((checksum, filename, size, local_file.name, manifest_entry))
 
                 with immediate_atomic():
-                    files_by_checksum = create_files_from_local_files([
-                        (checksum, filename, size, local_path)
-                        for checksum, filename, size, local_path, manifest_entry in prepared_files
-                    ])
+                    # Projects can be deleted while the ZIP is being unpacked.
+                    project_ids = list(Project.objects.filter(
+                        pk__in=project_ids, is_deleted=False).values_list("id", flat=True))
+                    if project_ids:
+                        files_by_checksum = create_files_from_local_files([
+                            (checksum, filename, size, local_path)
+                            for checksum, filename, size, local_path, manifest_entry in prepared_files
+                        ])
 
-                    metadata = []
-                    for checksum, filename, size, local_path, manifest_entry in prepared_files:
-                        debug_id = manifest_entry.get("headers", {}).get("debug-id", None)
-                        file_type = manifest_entry.get("type", None)
-                        if debug_id is None or file_type is None:
-                            because = (
-                                "it has neither Debug ID nor file-type"
-                                if debug_id is None and file_type is None else
-                                "it has no Debug ID" if debug_id is None else "it has no file-type")
+                        metadata = []
+                        for checksum, filename, size, local_path, manifest_entry in prepared_files:
+                            debug_id = manifest_entry.get("headers", {}).get("debug-id", None)
+                            file_type = manifest_entry.get("type", None)
+                            if debug_id is None or file_type is None:
+                                because = (
+                                    "it has neither Debug ID nor file-type"
+                                    if debug_id is None and file_type is None else
+                                    "it has no Debug ID" if debug_id is None else "it has no file-type")
 
-                            logger.warning(
-                                "Uploaded file %s will be ignored by Bugsink because %s.",
-                                filename,
-                                because,
-                            )
+                                logger.warning(
+                                    "Uploaded file %s will be ignored by Bugsink because %s.",
+                                    filename,
+                                    because,
+                                )
 
-                            continue
+                                continue
 
-                        # Django's ignore_conflicts=True uses INSERT IGNORE on MySQL, which can truncate
-                        # an overlong file_type instead of rejecting it.
-                        if len(str(file_type)) > FileMetadata._meta.get_field("file_type").max_length:
-                            raise ValueError("Artifact file type is too long")
+                            # Django's ignore_conflicts=True uses INSERT IGNORE on MySQL, which can truncate
+                            # an overlong file_type instead of rejecting it.
+                            if len(str(file_type)) > FileMetadata._meta.get_field("file_type").max_length:
+                                raise ValueError("Artifact file type is too long")
 
-                        for project_id in project_ids:
-                            metadata.append(FileMetadata(
-                                project_id=project_id,
-                                debug_id=debug_id,
-                                file_type=file_type,
-                                file=files_by_checksum[checksum],
-                                data=json.dumps(manifest_entry),
-                            ))
+                            for project_id in project_ids:
+                                metadata.append(FileMetadata(
+                                    project_id=project_id,
+                                    debug_id=debug_id,
+                                    file_type=file_type,
+                                    file=files_by_checksum[checksum],
+                                    data=json.dumps(manifest_entry),
+                                ))
 
-                    # Note (2026-11-24): existing mappings win, otherwise the first in the bundle wins.
-                    # This preserves the previous get_or_create behavior; that policy was not reconsidered here.
-                    for batch in batched(metadata, FILE_BULK_BATCH_SIZE):
-                        FileMetadata.objects.bulk_create(batch, ignore_conflicts=True)
+                        # Note (2026-11-24): existing mappings win, otherwise the first in the bundle wins.
+                        # This preserves the previous get_or_create behavior; that policy was not reconsidered here.
+                        for batch in batched(metadata, FILE_BULK_BATCH_SIZE):
+                            FileMetadata.objects.bulk_create(batch, ignore_conflicts=True)
 
     with immediate_atomic():
         if not get_settings().KEEP_ARTIFACT_BUNDLES:
@@ -347,13 +353,13 @@ def assemble_artifact_bundle(bundle_checksum, chunk_checksums, project_ids):
         state=ChunkFileState.CREATED,
         project__is_deleted=False,
     )
-    assembly_ids_and_project_ids = list(assemblies_to_start.values_list("id", "project_id"))
-    if not assembly_ids_and_project_ids:
-        return  # The upload has been processed or cleaned up, or all its projects have been deleted.
-
-    assembly_ids, active_project_ids = zip(*assembly_ids_and_project_ids)
-    assemblies = ArtifactBundleAssembly.objects.filter(id__in=assembly_ids)
     with immediate_atomic():
+        assembly_ids_and_project_ids = list(assemblies_to_start.values_list("id", "project_id"))
+        if not assembly_ids_and_project_ids:
+            return  # The upload has been processed or cleaned up, or all its projects have been deleted.
+
+        assembly_ids, active_project_ids = zip(*assembly_ids_and_project_ids)
+        assemblies = ArtifactBundleAssembly.objects.filter(id__in=assembly_ids, project__is_deleted=False)
         assemblies.update(state=ChunkFileState.ASSEMBLING)
 
     try:
