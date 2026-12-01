@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.contrib.auth import login
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.views import LoginView as BaseLoginView
 from django.shortcuts import render, redirect, reverse
 from django.contrib.auth import get_user_model
 from django.http import Http404
@@ -30,6 +31,14 @@ from .tasks import send_confirm_email, send_reset_email
 
 
 User = get_user_model()
+
+
+class LoginView(BaseLoginView):
+    # form_valid logs the user in, which writes last_login. Take the write lock here,
+    # after the form has verified the password, to keep password hashing outside it.
+    @immediate_atomic()
+    def form_valid(self, form):
+        return super().form_valid(form)
 
 
 @atomic_for_request_method

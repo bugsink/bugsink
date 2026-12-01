@@ -23,6 +23,20 @@ from .models import EmailVerification
 User = get_user_model()
 
 
+class AccountEntryPointsTestCase(TransactionTestCase):
+    def test_login_updates_last_login_and_starts_a_session(self):
+        user = User.objects.create_user(username="login@example.com", password="SecureLoginPassword2026!")
+
+        response = self.client.post(reverse("login"), {
+            "username": user.username, "password": "SecureLoginPassword2026!",
+        })
+
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.last_login)
+        self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+
 class UserDeactivationTestCase(TransactionTestCase):
     def test_deactivation_revokes_memberships_tokens_privileges_and_sessions(self):
         admin = User.objects.create_superuser(username="admin@example.com", password="test")
