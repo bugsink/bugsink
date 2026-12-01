@@ -40,6 +40,12 @@ jobs:
     with:
       integration-only: true
 
+  timing:
+    name: Timing-based tests
+    uses: ./.github/workflows/test.yml
+    with:
+      transaction-timing: true
+
   linters:
     name: Linters
     uses: ./.github/workflows/linters.yml

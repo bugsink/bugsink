@@ -109,7 +109,7 @@ class EventTag(models.Model):
             # for search, which filters a list of EventTag down to those matching certain values and a given issue.
             # (both orderings of the (value, issue) would work for the current search query; if we ever introduce
             # "search across issues" the below would work for that too (but the reverse wouldn't))
-            # also used by vacuum_eventless_issuetags (ORed Q(issue_id, value_id))
+            # also used by vacuum_eventless_issuetags to look up (value_id, issue_id) pairs
             models.Index(fields=['value', 'issue', 'digest_order']),
         ]
 

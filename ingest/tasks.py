@@ -96,6 +96,9 @@ def digest(event_id, event_metadata):
                     format_timestamp(datetime.now(timezone.utc)),
                 )
 
+        # Tag deduction imports user_agents. Load it here so its regexes compile before we take the write lock.
+        import user_agents  # noqa: F401
+
         digest_event(event_metadata, event_data)
     except ValidationError as e:
         logger.warning("ValidationError in digest", exc_info=e)
