@@ -20,6 +20,7 @@ from bugsink.api_capabilities import required_capability
 from bugsink.api_authorization import enforce_project_boundness, enforce_user_boundness_for_project
 from bugsink.authentication import get_token_for_authentication
 from bugsink.transaction import durable_atomic, immediate_atomic, delay_on_commit
+from bugsink.query_checks import ignore_query_checks
 from bugsink.streams import handle_request_content_encoding, copy_stream_limited, MaxLengthExceeded
 from projects.models import Project
 
@@ -264,9 +265,11 @@ def artifact_bundle_assemble(request, organization_slug):
         logger.warning("Rejected artifact bundle: project slug is missing or does not match an existing project.")
         return JsonResponse({"error": error}, status=400)
 
-    for project in projects:
-        enforce_project_boundness(request.auth_token, project)
-        enforce_user_boundness_for_project(request.auth_token, "debug-files:upload", project)
+    # Deferred per-project authorization queries: K3 in bugsink/query_check_notes.md.
+    with ignore_query_checks():
+        for project in projects:
+            enforce_project_boundness(request.auth_token, project)
+            enforce_user_boundness_for_project(request.auth_token, "debug-files:upload", project)
 
     # sentry-cli >= 3.x calls this endpoint before uploading chunks (to learn which ones are missing), then uploads
     # only the missing chunks, and then polls this endpoint again. We must return the actual missing chunks; returning
@@ -284,14 +287,16 @@ def artifact_bundle_assemble(request, organization_slug):
         ).delete()
         assemblies = []
         new_project_ids = []
-        for project in projects:
-            assembly, created = ArtifactBundleAssembly.objects.get_or_create(
-                project=project,
-                checksum=checksum,
-            )
-            assemblies.append(assembly)
-            if created:
-                new_project_ids.append(project.id)
+        # Deferred per-project assembly lookups: K2 in bugsink/query_check_notes.md.
+        with ignore_query_checks():
+            for project in projects:
+                assembly, created = ArtifactBundleAssembly.objects.get_or_create(
+                    project=project,
+                    checksum=checksum,
+                )
+                assemblies.append(assembly)
+                if created:
+                    new_project_ids.append(project.id)
 
         if new_project_ids:
             delay_on_commit(assemble_artifact_bundle, checksum, chunk_checksums, new_project_ids)

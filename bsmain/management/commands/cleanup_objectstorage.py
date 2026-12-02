@@ -7,6 +7,7 @@ from django.db import transaction
 from bugsink.decorators import restore_sigint_handler
 from bugsink.app_settings import get_settings
 from bugsink.transaction import immediate_atomic
+from bugsink.query_checks import ignore_query_checks
 from files.object_kinds import get_object_kind_model, get_object_kind_spec
 from files.storage_registry import get_storage
 
@@ -19,6 +20,7 @@ class Command(BaseCommand):
         parser.add_argument("storage_name", type=str, help="Storage name to clean up")
 
     @restore_sigint_handler
+    @ignore_query_checks()  # Deferred per-object database checks: K1 in bugsink/query_check_notes.md.
     def handle(self, *args, **options):
         self.stopped = False
         signal.signal(signal.SIGINT, self.handle_sigint)
