@@ -1,4 +1,4 @@
-"""Fail tests on repeated SELECTs with the same SQL and application location."""
+"""Fail tests on repeated SELECTs with the same SQL and application calling path."""
 
 from collections import Counter
 from contextlib import contextmanager, ExitStack
@@ -15,22 +15,30 @@ _enabled = False  # The test runner enables checking in task worker threads too.
 _active_counter = ContextVar("query_location_counter", default=None)
 _location_limit = ContextVar("query_location_limit", default=None)
 
+# An experimental cutoff: distinguish callers without retaining the whole stack.
+MAX_APPLICATION_FRAMES = 8
 
-def application_location():
+
+def application_call_path():
     application_modules = {"bugsink", *settings.BUGSINK_APPS} - {"performance"}
+    path = []
     frame = sys._getframe(1)
     try:
-        while frame is not None:
+        while frame is not None and len(path) < MAX_APPLICATION_FRAMES:
             module = frame.f_globals.get("__name__", "")
+            if module == "bugsink.test_runner" and frame.f_code.co_name in {"checked", "BaseHandler__get_response"}:
+                break
             if module.split(".")[0] in application_modules and module not in {
                     __name__, "bugsink.test_runner", "bugsink.transaction"}:
-                path = Path(frame.f_code.co_filename)
-                if "tests" in path.parts or path.stem.startswith(("test_", "tests")):
-                    return None
-                return str(path), frame.f_lineno
+                filename = Path(frame.f_code.co_filename)
+                if "tests" in module.split(".") or filename.stem.startswith(("test_", "tests")):
+                    break
+                # The instruction position also distinguishes two calls written on one source line.
+                path.append((str(filename), frame.f_lineno, frame.f_lasti))
             frame = frame.f_back
     finally:
         del frame
+    return tuple(path)
 
 
 class QueryLocations:
@@ -41,9 +49,9 @@ class QueryLocations:
     def __call__(self, execute, sql, params, many, context):
         result = execute(sql, params, many, context)
         if _active_counter.get() is self and sql.lstrip().upper().startswith("SELECT"):
-            location = application_location()
-            if location is not None:
-                key = (context["connection"].alias, *location, sql)
+            path = application_call_path()
+            if path:
+                key = (context["connection"].alias, path, sql)
                 self.counts[key] += 1
                 limit = _location_limit.get() or 1
                 self.limits[key] = max(limit, self.limits.get(key, limit))
@@ -51,14 +59,17 @@ class QueryLocations:
 
     def report(self, description):
         messages = []
-        for (alias, filename, line, sql), count in sorted(self.counts.items()):
-            limit = self.limits[(alias, filename, line, sql)]
+        for (alias, path, sql), count in sorted(self.counts.items()):
+            filename, line, _ = path[0]
+            limit = self.limits[(alias, path, sql)]
             if count > limit:
                 source = linecache.getline(filename, line).strip()
                 message = (
                     f"{description}: {count} SELECT queries on '{alias}' from {filename}:{line} "
                     f"(limit {limit}).\n    {source}\n    SQL: {sql}"
                 )
+                if len(path) > 1:
+                    message += "\n    Called through: " + " -> ".join(f"{file}:{row}" for file, row, _ in path[1:])
                 messages.append(message)
         if messages:
             raise AssertionError("Repeated queries:\n" + "\n".join(messages))
@@ -105,3 +116,4 @@ def query_location_limit(limit):
         yield
     finally:
         _location_limit.reset(token)
+

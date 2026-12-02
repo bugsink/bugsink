@@ -13,6 +13,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 from django.urls import reverse
 
+from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.transaction import durable_atomic
 from issues.factories import denormalized_issue_fields
@@ -134,3 +135,13 @@ class QueryChecksTestCase(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=1) as executor:
             with self.assertRaisesRegex(AssertionError, r"4 SELECT queries"):
                 executor.submit(render_in_worker).result()
+
+    @patch("phonehome.tasks._send_message", return_value=None)
+    def test_phonehome_due_checks_have_different_callers(self, send):
+        from phonehome.models import OutboundMessage
+        from phonehome.tasks import send_if_due
+
+        with override_bugsink_settings(PHONEHOME=True):
+            send_if_due()
+        self.assertEqual(1, OutboundMessage.objects.count())
+        send.assert_called_once()
