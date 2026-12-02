@@ -57,7 +57,6 @@ X_FORWARDED_FOR_PROXY_COUNT = 0
 ALLOWED_HOSTS = ["*"]
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -66,7 +65,6 @@ INSTALLED_APPS = [
     'django.contrib.humanize',
 
     'tailwind',  # As currently set up, this is also needed in production (templatetags)
-    'admin_auto_filters',
     'rest_framework',
     'drf_spectacular',
     'drf_spectacular_sidecar',  # this brings the swagger-ui
@@ -160,7 +158,6 @@ MIDDLEWARE = [
     'verbose_csrf_middleware.CsrfViewMiddleware',
     'bugsink.middleware.AuthenticationMiddleware',
 
-    'bugsink.middleware.AdminRequiresSettingMiddleware',
     'bugsink.middleware.LoginRequiredMiddleware',
 
     # note on ordering: we need request.user, so after AuthenticationMiddleware; and we're not tied to "before

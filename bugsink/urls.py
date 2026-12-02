@@ -1,6 +1,5 @@
 from django.conf import settings
 
-from django.contrib import admin
 from django.urls import include, path
 from django.contrib.auth import views as auth_views
 from django.views.generic import RedirectView, TemplateView
@@ -30,11 +29,6 @@ from teams.api_views import TeamViewSet
 from .views import home, trigger_error, favicon, settings_view, silence_email_system_warning, counts, health_check_ready
 from .views import silence_remote_message
 from .debug_views import csrf_debug
-
-
-admin.site.site_header = get_settings().SITE_TITLE
-admin.site.site_title = get_settings().SITE_TITLE
-admin.site.index_title = "Admin"  # everyone calls this the "admin" anyway. Let's set the title accordingly.
 
 
 class CanonicalAPIRootView(routers.APIRootView):
@@ -114,8 +108,6 @@ for urlconf_module in get_settings().EXTRA_URLCONF_MODULES:
     urlpatterns.append(path("", include(urlconf_module)))
 
 urlpatterns += [
-    path('admin/', admin.site.urls),
-
     path('silence-email-system-warning/', silence_email_system_warning, name='silence_email_system_warning'),
     path(
         'silence-remote-message/<slug:message_id>/',

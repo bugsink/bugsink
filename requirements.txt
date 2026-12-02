@@ -5,7 +5,6 @@ sentry-sdk==3.*
 django-tailwind==4.2.*
 jsonschema==4.26.*
 semver==3.2.*
-django-admin-autocomplete-filter==0.7.*
 pygments==2.21.*
 inotify_simple==2.0.*
 python-dateutil==4.0.*
