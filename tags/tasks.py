@@ -4,6 +4,7 @@ from snappea.decorators import shared_task
 
 from bugsink.moreiterutils import batched
 from bugsink.transaction import immediate_atomic, delay_on_commit
+from bugsink.query_checks import count_query_locations
 from tags.models import TagValue, TagKey, EventTag, IssueTag, prune_tagvalues
 
 VACUUM_TAGS_BATCH_SIZE = 10_000
@@ -46,6 +47,7 @@ def vacuum_tagkeys_sync():
             return  # done
 
 
+@count_query_locations("vacuum_tagvalues_batch")
 def vacuum_tagvalues_batch(min_id=0):
     # This cleans up unused TagValue in batches. A TagValue can be unused if no IssueTag or EventTag references it,
     # this can happen if IssueTag or EventTag entries are deleted. Cleanup is avoided in that case to avoid repeated
@@ -97,6 +99,7 @@ def vacuum_tagkeys(min_id=0):
     vacuum_tagkeys.delay(next_min_id)  # defer next batch
 
 
+@count_query_locations("vacuum_tagkeys_batch")
 def vacuum_tagkeys_batch(min_id=0):
     with immediate_atomic():
         # Select candidate TagKey IDs strictly greater than min_id
@@ -141,6 +144,7 @@ def vacuum_eventless_issuetags_sync():
             return
 
 
+@count_query_locations("vacuum_eventless_issuetags_batch")
 def vacuum_eventless_issuetags_batch(min_id=0):
     # This task removes IssueTag entries that are no longer referenced by any EventTag for an Event on the same Issue.
     #
@@ -176,14 +180,15 @@ def vacuum_eventless_issuetags_batch(min_id=0):
 
         # The inner batch is for the IN clauses below (SQLite may only allow 999 parameters per query).
         for issue_tag_infos_batch in batched(issue_tag_infos, VACUUM_EVENTLESS_ISSUETAGS_INNER_BATCH_SIZE):
-            stale_issuetags = [it for it in issue_tag_infos_batch if not it['in_use']]
+            with count_query_locations("issue-tag cleanup chunk"):
+                stale_issuetags = [it for it in issue_tag_infos_batch if not it['in_use']]
 
-            if stale_issuetags:
-                IssueTag.objects.filter(id__in=[it['id'] for it in stale_issuetags]).delete()
+                if stale_issuetags:
+                    IssueTag.objects.filter(id__in=[it['id'] for it in stale_issuetags]).delete()
 
-                # inline pruning of TagValue (as opposed to using "vacuum later") following the same reasoning as in
-                # prune_orphans.
-                prune_tagvalues([it['value_id'] for it in stale_issuetags])
+                    # inline pruning of TagValue (as opposed to using "vacuum later") following the same reasoning as in
+                    # prune_orphans.
+                    prune_tagvalues([it['value_id'] for it in stale_issuetags])
 
         if not issue_tag_infos:
             # We don't have a continuation for the "done" case. One could argue: kick off vacuum_tagvalues there, but

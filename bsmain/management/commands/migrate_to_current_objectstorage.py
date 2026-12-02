@@ -6,6 +6,7 @@ from django.db.utils import OperationalError
 
 from bugsink.decorators import restore_sigint_handler
 from bugsink.transaction import immediate_atomic
+from bugsink.query_checks import count_query_locations
 
 from files.models import cleanup_objects_on_storage
 from files.object_kinds import (
@@ -57,7 +58,7 @@ class Command(BaseCommand):
         )
 
         while not self.stopped:
-            with immediate_atomic():
+            with count_query_locations("object storage migration batch"), immediate_atomic():
                 objects = (
                     model.objects
                     .exclude(storage_backend=target_storage_name)

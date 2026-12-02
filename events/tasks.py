@@ -3,6 +3,7 @@ from snappea.decorators import shared_task
 
 from bugsink.utils import get_model_topography, delete_deps_with_budget
 from bugsink.transaction import immediate_atomic, delay_on_commit
+from bugsink.query_checks import count_query_locations
 
 DELETE_OLD_EVENTS_BATCH_SIZE = 500
 
@@ -120,6 +121,7 @@ def delete_events_older_than_sync(cutoff, project_id=None, on_batch=None):
     return total_deleted, total_batches, project_summaries
 
 
+@count_query_locations("delete_events_older_than_batch")
 def delete_events_older_than_batch(project_id, cutoff):
     from .models import Event
     from projects.models import Project

@@ -15,6 +15,7 @@ from sentry.assemble import ChunkFileState
 from sentry_sdk_extensions import capture_or_log_exception
 
 from bugsink.transaction import immediate_atomic, delay_on_commit
+from bugsink.query_checks import count_query_locations
 from bugsink.app_settings import get_settings
 from bugsink.moreiterutils import batched
 from bugsink.streams import copy_stream_limited, MaxLengthExceeded
@@ -505,6 +506,7 @@ def vacuum_files_sync(chunk_max_days=1, file_max_days=90, max_file_count=None, m
             return
 
 
+@count_query_locations("vacuum_files_batch")
 def vacuum_files_batch(chunk_max_days=1, file_max_days=90, max_file_count=None, max_file_bytes=None):
     # returns True when there may be more work to do.
     with immediate_atomic():
