@@ -14,6 +14,7 @@ from django.db import connections
 _enabled = False  # The test runner enables checking in task worker threads too.
 _active_counter = ContextVar("query_location_counter", default=None)
 _location_limit = ContextVar("query_location_limit", default=None)
+_ignored = ContextVar("ignore_query_checks", default=False)
 
 # An experimental cutoff: distinguish callers without retaining the whole stack.
 MAX_APPLICATION_FRAMES = 8
@@ -48,7 +49,7 @@ class QueryLocations:
 
     def __call__(self, execute, sql, params, many, context):
         result = execute(sql, params, many, context)
-        if _active_counter.get() is self and sql.lstrip().upper().startswith("SELECT"):
+        if _active_counter.get() is self and not _ignored.get() and sql.lstrip().upper().startswith("SELECT"):
             path = application_call_path()
             if path:
                 key = (context["connection"].alias, path, sql)
@@ -95,12 +96,14 @@ def count_query_locations(description):
     counter = QueryLocations()
     token = _active_counter.set(counter)
     limit_token = _location_limit.set(None)
+    ignore_token = _ignored.set(False)
     try:
         with ExitStack() as stack:
             for connection in connections.all():
                 stack.enter_context(connection.execute_wrapper(counter))
             yield
     finally:
+        _ignored.reset(ignore_token)
         _location_limit.reset(limit_token)
         _active_counter.reset(token)
     counter.report(description() if callable(description) else description)
@@ -117,3 +120,13 @@ def query_location_limit(limit):
     finally:
         _location_limit.reset(token)
 
+
+
+@contextmanager
+def ignore_query_checks():
+    """Exempt deliberate or deferred work; record the reason beside the use."""
+    token = _ignored.set(True)
+    try:
+        yield
+    finally:
+        _ignored.reset(token)
