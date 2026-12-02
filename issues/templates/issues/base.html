@@ -129,13 +129,6 @@
                 | <a href="{{ script_prefix }}/events/event/{{ event.id }}/md/" >{% translate "Markdown" %}</a>
                 {% endif %}
 
-                {% if app_settings.USE_ADMIN and user.is_staff %}
-                    {% if is_event_page %}
-                        | <a href="{{ script_prefix }}/admin/events/event/{{ event.id }}/change/">{% translate "Event Admin" %}</a> |
-                    {% endif %}
-                    <a href="{{ script_prefix }}/admin/issues/issue/{{ issue.id }}/change/">{% translate "Issue Admin" %}</a>
-                {% endif %}
-
             </div>
         </div>{# bottom nav bar #}
     </div>{# the whole of the big tabbed view #}

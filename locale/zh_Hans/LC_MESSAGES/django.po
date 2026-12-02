@@ -130,7 +130,6 @@ msgid "Grouping"
 msgstr "分组"
 
 #: issues/templates/issues/base.html:118 issues/templates/issues/history.html:8
-#: templates/admin/change_form_object_tools.html:5
 msgid "History"
 msgstr "历史"
 
@@ -144,7 +143,6 @@ msgstr ""
 "bold\">%(ingested_at)s</span>"
 
 #: issues/templates/issues/base.html:130
-#: templates/admin/change_form_object_tools.html:8
 msgid "Download"
 msgstr "下载"
 
@@ -155,14 +153,6 @@ msgstr "JSON"
 #: issues/templates/issues/base.html:132
 msgid "Plain"
 msgstr "原始文本"
-
-#: issues/templates/issues/base.html:137
-msgid "Event Admin"
-msgstr "事件管理"
-
-#: issues/templates/issues/base.html:139
-msgid "Issue Admin"
-msgstr "问题管理"
 
 #: issues/templates/issues/base.html:157
 msgid "Issue"
@@ -367,7 +357,7 @@ msgstr "成员"
 #: projects/models.py:51 projects/templates/projects/project_list.html:87
 #: projects/templates/projects/project_members.html:51 teams/models.py:10
 #: teams/templates/teams/team_list.html:70
-#: teams/templates/teams/team_members.html:51 theme/templates/base.html:45
+#: teams/templates/teams/team_members.html:51
 msgid "Admin"
 msgstr "管理员"
 
@@ -720,14 +710,6 @@ msgstr ""
 #, python-format
 msgid "You have joined the team \"%s\""
 msgstr "你已经加入了团队 \"%s\""
-
-#: templates/admin/change_form_object_tools.html:7
-msgid "Raw"
-msgstr ""
-
-#: templates/admin/change_form_object_tools.html:9
-msgid "View on site"
-msgstr ""
 
 #: templates/bugsink/login.html:18
 msgid "Your username and password didn't match. Please try again."

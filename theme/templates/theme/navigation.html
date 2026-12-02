@@ -75,10 +75,6 @@
     {% endif %}
 
     <div class="ml-auto flex">
-    {% if app_settings.USE_ADMIN and user.is_staff %}
-    <a href="{{ script_prefix }}/admin/"><div class="px-4 py-2 my-2 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl">{% translate "Admin" %}</div></a>
-    {% endif %}
-
     {% if user.is_superuser %}
     <a href="{{ script_prefix }}/users/"><div class="px-4 py-2 my-2 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl">{% translate "Users" %}</div></a>
     {% endif %}
