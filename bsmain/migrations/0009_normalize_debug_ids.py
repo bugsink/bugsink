@@ -31,7 +31,7 @@ def unhyphenate_debug_ids(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('files', '0013_full_debug_ids'),
+        ("bsmain", "0008_full_debug_ids"),
     ]
 
     operations = [

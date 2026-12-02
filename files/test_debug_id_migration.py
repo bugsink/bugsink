@@ -4,13 +4,12 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
-from projects.models import Project
 
 
 class DebugIdMigrationTests(TransactionTestCase):
     def migrate(self, name):
         executor = MigrationExecutor(connection)
-        target = [("files", name)]
+        target = [("bsmain", name)]
         executor.migrate(target)
         return executor.loader.project_state(target).apps
 
@@ -20,8 +19,8 @@ class DebugIdMigrationTests(TransactionTestCase):
         super().tearDown()
 
     def test_existing_artifacts_and_assemblies_keep_their_debug_ids(self):
-        apps = self.migrate("0012_date_existing_assembly_errors")
-        project = Project.objects.create(name="test")
+        apps = self.migrate("0007_project_repository_url")
+        project = apps.get_model("projects", "Project").objects.create(name="test")
         debug_id = UUID("1b504308-5f17-4da3-8552-1dd4740d1730")
         file = apps.get_model("files", "File").objects.create(checksum="a" * 40, size=0)
         metadata_model = apps.get_model("files", "FileMetadata")
@@ -33,7 +32,7 @@ class DebugIdMigrationTests(TransactionTestCase):
             project_id=project.pk, file=file, checksum=file.checksum, debug_id=debug_id, state="ok")
         without_id = assembly_model.objects.create(project_id=project.pk, checksum="b" * 40)
 
-        apps = self.migrate("0014_normalize_debug_ids")
+        apps = self.migrate("0009_normalize_debug_ids")
 
         objects = apps.get_model("files", "FileMetadata").objects
         self.assertEqual(
