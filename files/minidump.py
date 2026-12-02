@@ -1,11 +1,50 @@
 from collections import defaultdict
+from contextlib import contextmanager
 from uuid import UUID
 import zipfile
 import symalot
 
 from bugsink.streams import MaxDataReader, MaxLengthExceeded
-from .models import get_file_metadata_for_debug_ids
+from bugsink.query_checks import count_query_locations
+from .models import File, get_file_metadata_for_debug_ids
 from .zip import open_zip_entry
+
+
+DEBUG_FILE_BATCH_SIZE = 64
+DEBUG_FILE_BATCH_MAX_BYTES = 16 * 1024 * 1024
+
+
+def _debug_file_batches(metadata):
+    batch = []
+    batch_bytes = 0
+    for item in metadata.values():
+        size = item.file.size if item.file.storage_backend is None else 0
+        if batch and (len(batch) >= DEBUG_FILE_BATCH_SIZE or batch_bytes + size > DEBUG_FILE_BATCH_MAX_BYTES):
+            yield batch
+            batch = []
+            batch_bytes = 0
+        batch.append(item)
+        batch_bytes += size
+    if batch:
+        yield batch
+
+
+@contextmanager
+def _loaded_debug_file_batch(batch):
+    # As with artifact uploads, bound both the file count and DB contents; an oversized file gets its own batch.
+    with count_query_locations("debug-file batch"):
+        files = [item.file for item in batch if item.file.storage_backend is None]
+        try:
+            if files:
+                contents = dict(File.objects.filter(pk__in={file.pk for file in files}).values_list("pk", "data"))
+                for file in files:
+                    file.data = contents[file.pk]
+                del contents
+            yield
+        finally:
+            # The metadata lookup keeps these models alive. Release this batch's contents before loading the next.
+            for file in files:
+                file.__dict__.pop("data", None)
 
 
 def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_ids=None):
@@ -17,16 +56,12 @@ def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_
 
     metadata = get_file_metadata_for_debug_ids(project, module_ids_by_debug_id, "dbg", defer_file_data=True)
     frame_info_map = {}
-    for debug_id, module_ids in module_ids_by_debug_id.items():
-        if debug_id not in metadata:
-            continue
-
-        if used_metadata_ids is not None:
-            used_metadata_ids.add(metadata[debug_id].id)
-
-        # Memory-critical: reading a deferred file caches its contents on the model. Pop it here so those contents
-        # can be released when the helper returns, rather than keeping every debug file loaded.
-        _add_cfi_for_modules(frame_info_map, metadata.pop(debug_id).file, module_ids)
+    for batch in _debug_file_batches(metadata):
+        with _loaded_debug_file_batch(batch):
+            for item in batch:
+                if used_metadata_ids is not None:
+                    used_metadata_ids.add(item.id)
+                _add_cfi_for_modules(frame_info_map, item.file, module_ids_by_debug_id[item.debug_id])
 
     return frame_info_map
 
@@ -113,29 +148,22 @@ def event_threads_for_process_state(process_state, project, *, used_metadata_ids
 
     metadata = get_file_metadata_for_debug_ids(project, frames_by_debug_id, "dbg", defer_file_data=True)
     source_frames_by_debug_id = {}
-    for debug_id, frames in frames_by_debug_id.items():
-        if debug_id not in metadata:
-            continue
-
-        if used_metadata_ids is not None:
-            used_metadata_ids.add(metadata[debug_id].id)
-
-        # Memory-critical: reading a deferred file caches its contents on the model. Pop it here so those contents
-        # can be released when the helper returns, rather than keeping every debug file loaded.
-        frames_by_filename = _symbolicate_frames(metadata.pop(debug_id).file, frames)
-        if frames_by_filename:
-            source_frames_by_debug_id[debug_id] = frames_by_filename
+    for batch in _debug_file_batches(metadata):
+        with _loaded_debug_file_batch(batch):
+            for item in batch:
+                if used_metadata_ids is not None:
+                    used_metadata_ids.add(item.id)
+                frames_by_filename = _symbolicate_frames(item.file, frames_by_debug_id[item.debug_id])
+                if frames_by_filename:
+                    source_frames_by_debug_id[item.debug_id] = frames_by_filename
 
     metadata = get_file_metadata_for_debug_ids(project, source_frames_by_debug_id, "src", defer_file_data=True)
-    for debug_id, frames_by_filename in source_frames_by_debug_id.items():
-        if debug_id not in metadata:
-            continue
-
-        if used_metadata_ids is not None:
-            used_metadata_ids.add(metadata[debug_id].id)
-
-        # Drop this model too, so the full source bundle isn't retained after the helper returns.
-        _add_source_context(metadata.pop(debug_id).file, frames_by_filename)
+    for batch in _debug_file_batches(metadata):
+        with _loaded_debug_file_batch(batch):
+            for item in batch:
+                if used_metadata_ids is not None:
+                    used_metadata_ids.add(item.id)
+                _add_source_context(item.file, source_frames_by_debug_id[item.debug_id])
 
     return threads
 
