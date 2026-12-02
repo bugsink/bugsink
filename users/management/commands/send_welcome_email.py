@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
 
+from bugsink.transaction import delay_on_commit, immediate_atomic
 from users.models import EmailVerification
 from users.tasks import send_welcome_email
 
@@ -18,13 +19,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         email = options["email"]
-        user = User.objects.get(email=email)
+        with immediate_atomic():
+            user = User.objects.get(email=email)
 
-        if user.is_deactivated:
-            raise CommandError("Reactivate or reinvite this user before sending a welcome email")
+            if user.is_deactivated:
+                raise CommandError("Reactivate or reinvite this user before sending a welcome email")
 
-        # copy/paste from views.py (excluding the comments)
-        verification = EmailVerification.objects.create(user=user, email=user.username)
-        send_welcome_email.delay(user.email, verification.token, options["reason"])
+            # copy/paste from views.py (excluding the comments)
+            verification = EmailVerification.objects.create(user=user, email=user.username)
+            delay_on_commit(send_welcome_email, user.email, verification.token, options["reason"])
 
         print("Email sent successfully (delayed task)")

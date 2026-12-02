@@ -28,6 +28,7 @@ from bugsink.version import __version__
 from bugsink.decorators import login_exempt
 from bugsink.app_settings import get_settings as get_bugsink_settings
 from bugsink.decorators import atomic_for_request_method
+from bugsink.transaction import durable_atomic
 from bugsink.timed_sqlite_backend.base import different_runtime_limit
 from bugsink.utils import is_safe_next_url
 
@@ -65,6 +66,7 @@ def _exception_for_error_page(exception):
 
 
 @phone_home
+@durable_atomic()
 def home(request):
     accepted_projects = request.user.project_set.filter(projectmembership__accepted=True).distinct()
     if accepted_projects.count() == 1:

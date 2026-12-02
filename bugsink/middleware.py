@@ -2,6 +2,7 @@ import logging
 from time import time
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.middleware import AuthenticationMiddleware as DjangoAuthenticationMiddleware
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 from django.utils.translation import get_supported_language_variant
@@ -73,6 +74,18 @@ class DisallowChunkedMiddleware:
             raise ValueError("This server is not configured to support Chunked Transfer Encoding (for requests)")
 
         return self.get_response(request)
+
+
+def _request_user_save(*args, **kwargs):
+    raise RuntimeError("Do not save request.user; refetch the User inside immediate_atomic.")
+
+
+class AuthenticationMiddleware(DjangoAuthenticationMiddleware):
+    def process_request(self, request):
+        super().process_request(request)
+        if request.user.is_authenticated:
+            # The cached user predates the view's transaction; refetch before saving.
+            request.user.save = _request_user_save
 
 
 class LoginRequiredMiddleware:

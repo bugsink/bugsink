@@ -206,6 +206,8 @@ def cleanup_objects_on_storage(todos):
 def _cleanup_objects_on_storage(todos):
     for object_kind, key, storage_backend in todos:
         try:
+            # Reuploading the same checksum after deletion commits but before this callback loses the new contents.
+            # We accept this narrow race, e.g. reuploading just as vacuum expires a file after 90 days without access.
             get_storage(object_kind, storage_backend).delete(key)
         except Exception as e:
             logger.error("Error during cleanup of %s on %s: %s", key, storage_backend, e)

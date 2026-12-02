@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.contrib.auth import login
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.views import LoginView as BaseLoginView
 from django.shortcuts import render, redirect, reverse
 from django.contrib.auth import get_user_model
 from django.http import Http404
@@ -30,6 +31,14 @@ from .tasks import send_confirm_email, send_reset_email
 
 
 User = get_user_model()
+
+
+class LoginView(BaseLoginView):
+    # form_valid logs the user in, which writes last_login. Take the write lock here,
+    # after the form has verified the password, to keep password hashing outside it.
+    @immediate_atomic()
+    def form_valid(self, form):
+        return super().form_valid(form)
 
 
 @atomic_for_request_method
@@ -89,32 +98,39 @@ def user_edit(request, user_pk):
 
 
 @sensitive_post_parameters("password1", "password2")
-@atomic_for_request_method
 def signup(request):
     if get_settings().USER_REGISTRATION != CB_ANYBODY:
         raise Http404("User self-registration is not allowed.")
 
+    password_hash = None
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        password = request.POST.get("password1")
+        if password:
+            password_hash = make_password(password)
 
-        if form.is_valid():
-            if get_settings().USER_REGISTRATION_VERIFY_EMAIL:
-                user = form.save(commit=False)
-                user.is_active = False
-                user.save()
+    atomic = immediate_atomic if request.method == 'POST' else durable_atomic
+    with atomic():
+        if request.method == 'POST':
+            form = UserCreationForm(request.POST, password_hash=password_hash)
 
-                verification = EmailVerification.objects.create(user=user, email=user.username)
-                delay_on_commit(send_confirm_email, user.username, verification.token)
+            if form.is_valid():
+                if get_settings().USER_REGISTRATION_VERIFY_EMAIL:
+                    user = form.save(commit=False)
+                    user.is_active = False
+                    user.save()
 
-                return render(request, "users/confirm_email_sent.html", {"email": user.username})
+                    verification = EmailVerification.objects.create(user=user, email=user.username)
+                    delay_on_commit(send_confirm_email, user.username, verification.token)
 
-            user = form.save()
-            login(request, user)
-            return redirect('home')
-    else:
-        form = UserCreationForm()
+                    return render(request, "users/confirm_email_sent.html", {"email": user.username})
 
-    return render(request, "signup.html", {"form": form})
+                user = form.save()
+                login(request, user)
+                return redirect('home')
+        else:
+            form = UserCreationForm()
+
+        return render(request, "signup.html", {"form": form})
 
 
 @atomic_for_request_method
@@ -264,7 +280,8 @@ def reset_password(request, token=None):
 # not security-critical because we simply get a failure on request.user if this wasn't there, but still the right thing.
 @login_required
 def preferences(request):
-    user = request.user
+    # Middleware loaded request.user before this transaction; another writer may have changed the user since.
+    user = User.objects.get(pk=request.user.pk)
     if request.method == 'POST':
         form = PreferencesForm(request.POST, instance=user)
 
@@ -298,11 +315,12 @@ def change_password(request):
         if form.is_valid():
             form.save(commit=False)  # hash without saving
             with immediate_atomic():
-                # Note: _in principle_ the user here might have changed "under us" (e.g. deactivated, password changed)
-                # since it's request.user and comes from outside the transaction. However, the user has proven they knew
-                # the old password from "moments ago" and we update only the single field so this is fine.
-                user.save(update_fields=["password"])
-                update_session_auth_hash(request, user)
+                fresh_user = User.objects.get(pk=user.pk)
+                fresh_user.password = user.password
+                # Preserve set_password's value for Django's password-change hooks and token invalidation.
+                fresh_user._password = user._password
+                fresh_user.save(update_fields=["password"])
+                update_session_auth_hash(request, fresh_user)
             messages.success(request, _("Password updated"))
             return redirect('preferences')
     else:

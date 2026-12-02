@@ -1,26 +1,88 @@
+from contextlib import contextmanager, redirect_stdout
 from datetime import timedelta
 from io import StringIO
 from importlib import import_module
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
-from django.test import Client
+from django.test import Client, override_settings as override_django_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from bugsink.app_settings import get_settings, override_settings
+from bugsink.app_settings import CB_ANYBODY, get_settings, override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from bugsink.transaction import immediate_atomic
 from bsmain.models import AuthToken
 from projects.models import Project, ProjectMembership, ProjectRole
 from teams.models import Team, TeamMembership, TeamRole
 
+from .forms import PreferencesForm
 from .models import EmailVerification
 
 
 User = get_user_model()
+
+
+@override_django_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class AccountEntryPointsTestCase(TransactionTestCase):
+    def test_login_updates_last_login_and_starts_a_session(self):
+        user = User.objects.create_user(username="login@example.com", password="SecureLoginPassword2026!")
+
+        response = self.client.post(reverse("login"), {
+            "username": user.username, "password": "SecureLoginPassword2026!",
+        })
+
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.last_login)
+        self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+    def test_signup_without_email_verification_logs_in_the_new_user(self):
+        get_settings()
+        with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=False):
+            response = self.client.post(reverse("signup"), {
+                "username": "signup@example.com",
+                "password1": "SecureSignupPassword2026!", "password2": "SecureSignupPassword2026!",
+            })
+
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        user = User.objects.get(username="signup@example.com")
+        self.assertEqual(user.username, user.email)
+        self.assertTrue(user.is_active)
+        self.assertTrue(user.check_password("SecureSignupPassword2026!"))
+        self.assertEqual(str(user.pk), self.client.session["_auth_user_id"])
+
+    def test_signup_with_email_verification_sends_a_confirmation(self):
+        get_settings()
+        with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=True):
+            response = self.client.post(reverse("signup"), {
+                "username": "pending@example.com",
+                "password1": "SecureSignupPassword2026!", "password2": "SecureSignupPassword2026!",
+            })
+
+        self.assertEqual(200, response.status_code)
+        user = User.objects.get(username="pending@example.com")
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.check_password("SecureSignupPassword2026!"))
+        verification = EmailVerification.objects.get(user=user)
+        self.assertEqual([user.email], mail.outbox[0].to)
+        self.assertIn(verification.token, mail.outbox[0].body)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_welcome_command_sends_a_password_setup_link(self):
+        user = User.objects.create_user(username="welcome@example.com", email="welcome@example.com", is_active=False)
+
+        with redirect_stdout(StringIO()):
+            call_command("send_welcome_email", email=user.email, reason="Your account is ready")
+
+        verification = EmailVerification.objects.get(user=user)
+        self.assertEqual([user.email], mail.outbox[0].to)
+        self.assertIn(verification.token, mail.outbox[0].body)
+        self.assertIn("Your account is ready", mail.outbox[0].body)
 
 
 class UserDeactivationTestCase(TransactionTestCase):
@@ -306,6 +368,56 @@ class CreateSetPasswordLinkCommandTestCase(TransactionTestCase):
 
 
 class PreferencesPasswordTestCase(TransactionTestCase):
+    def test_middleware_user_cannot_be_saved_directly_or_through_a_form(self):
+        user = User.objects.create_user(username="preferences@example.com")
+        self.client.force_login(user)
+        response = self.client.get(reverse("preferences"))
+        cached_user = response.wsgi_request.user
+        form = PreferencesForm({
+            "send_email_alerts": "False", "theme_preference": "dark", "language": "en",
+        }, instance=cached_user)
+        self.assertTrue(form.is_valid(), form.errors)
+
+        with immediate_atomic():
+            with self.assertRaisesMessage(RuntimeError, "Do not save request.user"):
+                cached_user.save(update_fields=["theme_preference"])
+            with self.assertRaisesMessage(RuntimeError, "Do not save request.user"):
+                form.save()
+
+            fresh_user = User.objects.get(pk=user.pk)
+            self.assertEqual("system", fresh_user.theme_preference)
+            fresh_user.theme_preference = "light"
+            fresh_user.save(update_fields=["theme_preference"])
+
+        user.refresh_from_db()
+        self.assertEqual("light", user.theme_preference)
+
+    def test_saving_preferences_does_not_restore_a_password_changed_after_authentication(self):
+        user = User.objects.create_user(username="preferences@example.com", password="OldSecurePassw0rd!")
+        self.client.force_login(user)
+        user.set_password("NewSecurePassw0rd!")
+        new_password_hash = user.password
+
+        @contextmanager
+        def change_password_before_write():
+            # Middleware has loaded request.user; another writer changes the password before the view takes the lock.
+            with immediate_atomic():
+                User.objects.filter(pk=user.pk).update(password=new_password_hash)
+            with immediate_atomic():
+                yield
+
+        with patch("bugsink.decorators.immediate_atomic", change_password_before_write):
+            response = self.client.post(reverse("preferences"), {
+                "send_email_alerts": "False", "theme_preference": "dark", "language": "en",
+            })
+
+        self.assertRedirects(response, reverse("preferences"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertFalse(user.send_email_alerts)
+        self.assertEqual("dark", user.theme_preference)
+        self.assertEqual("en", user.language)
+        self.assertEqual(new_password_hash, user.password)
+
     def test_change_password_page_can_change_own_password(self):
         user = User.objects.create_user(
             username="preferences@example.com",
