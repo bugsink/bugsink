@@ -23,11 +23,15 @@ class AppleCrashIngestTests(TransactionTestCase):
 FILE 0 /build/Inventory.swift
 FUNC 10 10 0 reserveStock
 10 10 2 0
+FUNC 20 10 0 relaunch
+20 10 4 0
 """
         bundle = BytesIO()
         with ZipFile(bundle, "w") as archive:
             archive.writestr(
-                "files/build/Inventory.swift", 'func reserveStock() {\n    fatalError("Out of stock")\n}\n')
+                "files/build/Inventory.swift",
+                'func reserveStock() {\n    fatalError("Out of stock")\n}\nfunc relaunch() {}\n',
+            )
         for kind, contents in (("dbg", debug_file), ("src", bundle.getvalue())):
             file = File.objects.create(
                 checksum=sha1(contents, usedforsecurity=False).hexdigest(),
@@ -37,7 +41,7 @@ FUNC 10 10 0 reserveStock
 
         application_frame = {
             "image_addr": "0x100000000",
-            "instruction_addr": "0x100000010",
+            "instruction_addr": "0x100000020",
             "in_app": True,
             "package": "/Applications/Inventory",
         }
@@ -76,4 +80,7 @@ FUNC 10 10 0 reserveStock
         self.assertEqual('    fatalError("Out of stock")', symbolicated["context_line"])
         self.assertEqual(application_frame["instruction_addr"], symbolicated["instruction_addr"])
         self.assertEqual(system_frame, unmatched)
-        self.assertEqual(symbolicated, stored["threads"]["values"][0]["stacktrace"]["frames"][0])
+        context_frame = stored["threads"]["values"][0]["stacktrace"]["frames"][0]
+        self.assertEqual("relaunch", context_frame["function"])
+        self.assertEqual(4, context_frame["lineno"])
+        self.assertEqual(application_frame["instruction_addr"], context_frame["instruction_addr"])

@@ -58,7 +58,8 @@ def _iter_frames(event_data):
         for entry in entries:
             frames = get_path(entry, "stacktrace", "frames")
             if isinstance(frames, list):
-                yield from frames
+                for index, frame in enumerate(reversed(frames)):
+                    yield frame, index == 0
 
 
 def symbolicate_apple_crash(event_data, project):
@@ -68,7 +69,7 @@ def symbolicate_apple_crash(event_data, project):
         return used_metadata_ids
 
     frames_by_debug_id = defaultdict(list)
-    for frame in _iter_frames(event_data):
+    for frame, is_context_frame in _iter_frames(event_data):
         if not isinstance(frame, dict) or frame.get("addr_mode") not in (None, "abs"):
             continue
         if frame.get("function") and frame.get("filename") and frame.get("lineno"):
@@ -81,6 +82,9 @@ def symbolicate_apple_crash(event_data, project):
             continue
         image_size, debug_id = images_by_address[image_addr]
         offset = instruction - image_addr
+        if not is_context_frame:
+            # Older Cocoa frames contain return addresses. The previous byte is part of the call instruction.
+            offset -= 1
         if 0 <= offset < image_size:
             frames_by_debug_id[debug_id].append((frame, offset))
 
