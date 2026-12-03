@@ -1,5 +1,6 @@
 from unittest import TestCase as RegularTestCase
 from django.conf import settings
+from django.core.exceptions import BadRequest
 
 from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
@@ -277,6 +278,15 @@ class SearchParserTestCase(RegularTestCase):
         self.assertEqual(({"key": ""}, ""), parse_query('key:""'))
 
         self.assertEqual(({}, 'key:"unterminated value'), parse_query('key:"unterminated value'))
+
+    def test_parser_limits_distinct_tag_filters_to_100(self):
+        query = " ".join(f"key{i}:value" for i in range(100))
+        self.assertEqual(len(parse_query(query).tags), 100)
+
+        # Repeating a key replaces its value; it doesn't add a filter.
+        self.assertEqual(parse_query(query + " key0:replacement").tags["key0"], "replacement")
+        with self.assertRaisesRegex(BadRequest, "Search supports at most 100 tag filters\\."):
+            parse_query(query + " another:value")
 
     def test_parser_supports_escaped_quotes(self):
         self.assertEqual(({"key": 'a "quoted" value'}, ""), parse_query(r'key:"a \"quoted\" value"'))
