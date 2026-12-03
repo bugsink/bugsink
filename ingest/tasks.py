@@ -13,6 +13,7 @@ from snappea.decorators import shared_task
 from phonehome.models import Installation
 from projects.models import Project
 from sentry.minidump import merge_minidump_event
+from sentry.native import symbolicate_apple_crash
 from issues.models import Issue, IssueStateManager, TurningPoint, TurningPointKind
 from issues.regressions import issue_is_regression
 from issues.utils import get_type_and_value_for_data, get_denormalized_fields_for_data
@@ -89,12 +90,17 @@ def digest(event_id, event_metadata):
             # We parse before entering immediate_atomic so this work doesn't hold the database write lock.
             # TODO error handling
             used_metadata_ids = merge_minidump_event(event_data, minidump_bytes, project)
-            if used_metadata_ids:
-                delay_on_commit(
-                    record_file_accesses,
-                    sorted(used_metadata_ids),
-                    format_timestamp(datetime.now(timezone.utc)),
-                )
+        elif get_settings().FEATURE_MINIDUMPS:
+            used_metadata_ids = symbolicate_apple_crash(event_data, project)
+        else:
+            used_metadata_ids = None
+
+        if used_metadata_ids:
+            delay_on_commit(
+                record_file_accesses,
+                sorted(used_metadata_ids),
+                format_timestamp(datetime.now(timezone.utc)),
+            )
 
         # Tag deduction imports user_agents. Load it here so its regexes compile before we take the write lock.
         import user_agents  # noqa: F401
