@@ -1,6 +1,5 @@
 from collections import defaultdict
 from contextlib import contextmanager
-from uuid import UUID
 import zipfile
 import symalot
 
@@ -51,7 +50,7 @@ def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_
     module_ids_by_debug_id = defaultdict(set)
     for module in symalot.minidump_modules(minidump_bytes):
         if module.debug_id:
-            debug_id = UUID(symalot.normalize_debug_id(module.debug_id))
+            debug_id = symalot.normalize_debug_id(module.debug_id)
             module_ids_by_debug_id[debug_id].add(module.debug_id)
 
     metadata = get_file_metadata_for_debug_ids(project, module_ids_by_debug_id, "dbg", defer_file_data=True)
@@ -134,7 +133,7 @@ def event_threads_for_process_state(process_state, project, *, used_metadata_ids
 
             if module and module.debug_id:
                 if module.debug_id not in debug_ids:
-                    debug_ids[module.debug_id] = UUID(symalot.normalize_debug_id(module.debug_id))
+                    debug_ids[module.debug_id] = symalot.normalize_debug_id(module.debug_id)
                 debug_id = debug_ids[module.debug_id]
                 frames_by_debug_id[debug_id].append((frame, symbolic_frame.instruction - module.addr))
 

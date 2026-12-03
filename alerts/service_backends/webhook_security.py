@@ -9,6 +9,7 @@ from urllib3.util.url import Url
 from urllib3.util import parse_url as parse_url_from_urllib3
 
 from bugsink.app_settings import get_settings
+from bugsink.transaction import assert_outside_immediate_atomic
 
 
 _NAT64_WELL_KNOWN_NETWORK = ipaddress.ip_network("64:ff9b::/96")
@@ -166,6 +167,7 @@ def validate_webhook_destination(hostname):
         settings.ALERTS_WEBHOOK_DENY_LIST, "ALERTS_WEBHOOK_DENY_LIST")
 
     # Resolve on every send to defend against DNS changes after configuration time.
+    assert_outside_immediate_atomic()
     try:
         resolved_ips = [ipaddress.ip_address(ip) for ip in _resolve_ip_addresses(hostname)]
     except OSError as e:

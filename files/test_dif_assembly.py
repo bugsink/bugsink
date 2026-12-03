@@ -14,7 +14,7 @@ from projects.models import Project
 
 from .minidump import extract_dif_kind
 from .models import Chunk, DifAssembly, File, FileMetadata
-from .tasks import assemble_dif, vacuum_files_batch
+from .tasks import assemble_dif, vacuum_files_batch, vacuum_files_sync
 
 
 class DifAssemblyTests(TransactionTestCase):
@@ -82,6 +82,8 @@ FUNC 10 10 0 main
     def test_existing_file_can_be_registered_for_another_project(self):
         self.upload_chunks()
         self.assemble()
+        file_id = File.objects.get(checksum=self.checksum).pk
+        File.objects.filter(pk=file_id).update(accessed_at=timezone.now() - timedelta(days=91))
         other_project = Project.objects.create(name="other")
         self.request_data[self.checksum]["chunks"] = []
 
@@ -91,6 +93,11 @@ FUNC 10 10 0 main
         other = FileMetadata.objects.get(project=other_project, debug_id=self.debug_id, file_type="dbg")
         self.assertEqual(original.file_id, other.file_id)
         self.assertEqual(1, File.objects.count())
+
+        vacuum_files_sync(file_max_days=90)
+
+        self.assertTrue(File.objects.filter(pk=file_id).exists())
+        self.assertEqual(2, FileMetadata.objects.filter(file_id=file_id).count())
 
     def test_polling_waits_for_assembly_without_repeating_the_work(self):
         self.upload_chunks()

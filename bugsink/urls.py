@@ -1,6 +1,5 @@
 from django.conf import settings
 
-from django.contrib import admin
 from django.urls import include, path
 from django.contrib.auth import views as auth_views
 from django.views.generic import RedirectView, TemplateView
@@ -13,7 +12,8 @@ from users.views import debug_email as debug_users_email
 from teams.views import debug_email as debug_teams_email
 from bugsink.app_settings import get_settings
 from users.views import (
-    signup, confirm_email, resend_confirmation, request_reset_password, reset_password, preferences, change_password)
+    LoginView, signup, confirm_email, resend_confirmation, request_reset_password, reset_password, preferences,
+    change_password)
 from ingest.views import download_envelope
 from files.views import chunk_upload, artifact_bundle_assemble, difs_assemble, api_root, api_catch_all
 from bugsink.decorators import login_exempt
@@ -29,11 +29,6 @@ from teams.api_views import TeamViewSet
 from .views import home, trigger_error, favicon, settings_view, silence_email_system_warning, counts, health_check_ready
 from .views import silence_remote_message
 from .debug_views import csrf_debug
-
-
-admin.site.site_header = get_settings().SITE_TITLE
-admin.site.site_title = get_settings().SITE_TITLE
-admin.site.index_title = "Admin"  # everyone calls this the "admin" anyway. Let's set the title accordingly.
 
 
 class CanonicalAPIRootView(routers.APIRootView):
@@ -64,7 +59,7 @@ urlpatterns = [
     path("accounts/request-reset-password/", request_reset_password, name="request_reset_password"),
     path("accounts/reset-password/<str:token>/", reset_password, name="reset_password"),
 
-    path("accounts/login/", auth_views.LoginView.as_view(template_name="bugsink/login.html"), name="login"),
+    path("accounts/login/", LoginView.as_view(template_name="bugsink/login.html"), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(template_name="users/logged_out.html"), name="logout"),
 
     path("accounts/preferences/", preferences, name="preferences"),
@@ -113,8 +108,6 @@ for urlconf_module in get_settings().EXTRA_URLCONF_MODULES:
     urlpatterns.append(path("", include(urlconf_module)))
 
 urlpatterns += [
-    path('admin/', admin.site.urls),
-
     path('silence-email-system-warning/', silence_email_system_warning, name='silence_email_system_warning'),
     path(
         'silence-remote-message/<slug:message_id>/',

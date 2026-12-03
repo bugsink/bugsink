@@ -2,6 +2,7 @@ import json
 
 from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.generics import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
@@ -83,7 +84,10 @@ class MessagingServiceViewSet(
             serializer.validated_data["config"] = validate_config(
                 messaging_service.kind, serializer.validated_data["config"])
 
+        # DNS validation stays outside the lock. Refetch before saving so PATCH cannot restore unsubmitted old values.
         with immediate_atomic():
+            serializer.instance = get_object_or_404(
+                self.get_queryset().filter(project__is_deleted=False), pk=messaging_service.pk)
             serializer.save()
         return Response(serializer.data)
 

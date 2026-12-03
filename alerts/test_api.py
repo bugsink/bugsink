@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 from unittest.mock import patch
 
@@ -5,11 +6,13 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft4Validator
 from rest_framework.test import APIClient
 
 from bsmain.models import AuthToken
+from bugsink.transaction import immediate_atomic
 from teams.models import Team
 from projects.models import Project, ProjectMembership, ProjectRole
 
@@ -149,6 +152,52 @@ class MessagingServiceApiTests(TransactionTestCase):
         self.assertEqual({"webhook_url": new_url}, json.loads(service.config))
         self.assertEqual(self.project, service.project)
         self.assertEqual("discord", service.kind)
+
+    def test_name_only_patch_preserves_changes_committed_before_its_write(self, mock_resolve):
+        service_id = self._create().json()["id"]
+        new_config = json.dumps({"webhook_url": "https://discord.com/api/webhooks/456/new-token"})
+        failed_at = timezone.now()
+
+        @contextmanager
+        def change_destination_before_write():
+            # Another writer commits after PATCH fetched the destination, before PATCH takes the lock.
+            with immediate_atomic():
+                MessagingServiceConfig.objects.filter(pk=service_id).update(
+                    config=new_config, last_failure_timestamp=failed_at,
+                    last_failure_status_code=503, last_failure_error_message="New delivery failure")
+            with immediate_atomic():
+                yield
+
+        with patch("alerts.api_views.immediate_atomic", change_destination_before_write):
+            response = self.client.patch(
+                reverse("api:messaging-service-detail", args=[service_id]),
+                {"display_name": "Renamed"}, format="json")
+
+        self.assertEqual(200, response.status_code)
+        service = MessagingServiceConfig.objects.get(pk=service_id)
+        self.assertEqual("Renamed", service.display_name)
+        self.assertEqual(new_config, service.config)
+        self.assertEqual(failed_at, service.last_failure_timestamp)
+        self.assertEqual(503, service.last_failure_status_code)
+        self.assertEqual("New delivery failure", service.last_failure_error_message)
+
+    def test_patch_does_not_recreate_a_destination_deleted_before_its_write(self, mock_resolve):
+        service_id = self._create().json()["id"]
+
+        @contextmanager
+        def delete_destination_before_write():
+            with immediate_atomic():
+                MessagingServiceConfig.objects.filter(pk=service_id).delete()
+            with immediate_atomic():
+                yield
+
+        with patch("alerts.api_views.immediate_atomic", delete_destination_before_write):
+            response = self.client.patch(
+                reverse("api:messaging-service-detail", args=[service_id]),
+                {"display_name": "Renamed"}, format="json")
+
+        self.assertEqual(404, response.status_code)
+        self.assertFalse(MessagingServiceConfig.objects.filter(pk=service_id).exists())
 
     def test_update_rejects_invalid_config(self, mock_resolve):
         service_id = self._create().json()["id"]

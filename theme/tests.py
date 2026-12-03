@@ -257,8 +257,7 @@ class TagDrilldownTest(RegularTestCase):
 class NavigationLinksTestCase(TransactionTestCase):
     """Tests for navigation links in base.html template."""
 
-    def test_superuser_sees_admin_and_normal_links(self):
-        """Superusers should see all links in the navigation."""
+    def test_superuser_sees_users_link(self):
         superuser = User.objects.create_superuser(username='admin', password='admin', email='admin@test.com')
         self.client.force_login(superuser)
 
@@ -270,9 +269,7 @@ class NavigationLinksTestCase(TransactionTestCase):
         self.assertContains(response, '/api/canonical/0/schema/swagger-ui/')
         self.assertContains(response, 'OpenAPI')
 
-        # Admin only
-        self.assertContains(response, '/admin/')
-        self.assertContains(response, 'Admin')
+        self.assertNotContains(response, '/admin/')
         self.assertContains(response, '/users/')
         self.assertContains(response, 'Users')
         self.assertContains(response, '/bsmain/auth_tokens/')
@@ -293,9 +290,6 @@ class NavigationLinksTestCase(TransactionTestCase):
         self.assertContains(response, '/bsmain/auth_tokens/')
         self.assertContains(response, 'Tokens')
 
-        # Admin only. Not visible
-        self.assertNotContains(response, '/admin/')
-        self.assertNotContains(response, 'Admin')
         self.assertNotContains(response, '/users/')
         self.assertNotContains(response, 'Users')
 
@@ -310,9 +304,6 @@ class NavigationLinksTestCase(TransactionTestCase):
         self.assertNotContains(response, '/api/canonical/0/schema/swagger-ui/')
         self.assertNotContains(response, 'OpenAPI')
 
-        # Admin only. Not visible
-        self.assertNotContains(response, '/admin/')
-        self.assertNotContains(response, 'Admin')
         self.assertNotContains(response, '/users/')
         self.assertNotContains(response, 'Users')
         self.assertNotContains(response, '/bsmain/auth_tokens/')

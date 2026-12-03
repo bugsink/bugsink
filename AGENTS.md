@@ -36,6 +36,16 @@ Bugsink assumes a single-writer DB model:
 * Do not worry about write-concurrency (there is none)
 * Use the helpers in `bugsink/transaction.py` helpers like `@durable_atomic`
 
+### When reviewing your work
+
+Use [Cross-transaction state](tools/transaction-review.md) when reviewing changes that carry database state
+across transactions. The [static scan](tools/check_transaction_boundaries.py) can be run on demand, for example
+during code review, to find starting points:
+
+`python tools/check_transaction_boundaries.py --base origin/main`
+
+Assess candidates using those instructions; also review crossings the tool cannot detect.
+
 ### Frontend (Tailwind)
 
 * Bugsink does NOT have a "modern" backend/frontend split: "classic django instead"

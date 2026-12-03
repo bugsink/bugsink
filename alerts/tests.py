@@ -46,6 +46,7 @@ from .tasks import send_new_issue_alert, send_regression_alert, send_unmute_aler
 from .views import DEBUG_CONTEXTS
 from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from bugsink.transaction import immediate_atomic
 
 User = get_user_model()
 
@@ -1531,6 +1532,64 @@ class TestServiceBackendTaskArguments(TransactionTestCase):
                     payload = json.loads(mock_post.call_args.kwargs["data"])
                     for key, value in expected_routing.items():
                         self.assertEqual(payload[key], value)
+
+    @patch("alerts.service_backends.base.BaseWebhookBackend.safe_post")
+    def test_old_alert_failure_does_not_mark_new_settings_as_failing(self, mock_post):
+        project = Project.objects.create(name="Test project")
+        issue, _ = get_or_create_issue(project=project)
+        create_event(project=project, issue=issue)
+
+        for kind, settings_used in self.configs.items():
+            with self.subTest(kind=kind):
+                service = MessagingServiceConfig.objects.create(
+                    project=project, display_name=f"Test {kind}", kind=kind, config=json.dumps(settings_used))
+                key = "bot_token" if kind == "telegram" else "webhook_url"
+                new_settings = {**settings_used, key: settings_used[key] + "-changed"}
+
+                def change_settings_during_delivery(*args, **kwargs):
+                    with immediate_atomic():
+                        MessagingServiceConfig.objects.filter(pk=service.pk).update(config=json.dumps(new_settings))
+                    response = Mock(status_code=503, text="Old destination failed")
+                    response.raise_for_status.side_effect = requests.HTTPError(response=response)
+                    return response
+
+                mock_post.side_effect = change_settings_during_delivery
+                service.get_backend().send_alert(str(issue.pk), "New issue", "a", "NEW")
+
+                service.refresh_from_db()
+                self.assertEqual(new_settings, json.loads(service.config))
+                self.assertIsNone(service.last_failure_timestamp)
+                self.assertIsNone(service.last_failure_error_message)
+
+    @patch("alerts.service_backends.base.BaseWebhookBackend.safe_post")
+    def test_old_test_message_success_does_not_clear_new_settings_failure(self, mock_post):
+        project = Project.objects.create(name="Test project")
+
+        for kind, settings_used in self.configs.items():
+            with self.subTest(kind=kind):
+                service = MessagingServiceConfig.objects.create(
+                    project=project, display_name=f"Test {kind}", kind=kind, config=json.dumps(settings_used))
+                key = "bot_token" if kind == "telegram" else "webhook_url"
+                new_settings = {**settings_used, key: settings_used[key] + "-changed"}
+                failed_at = timezone.now()
+
+                def change_settings_during_delivery(*args, **kwargs):
+                    with immediate_atomic():
+                        MessagingServiceConfig.objects.filter(pk=service.pk).update(
+                            config=json.dumps(new_settings), last_failure_timestamp=failed_at,
+                            last_failure_status_code=503, last_failure_error_message="New destination failed")
+                    response = Mock(status_code=200)
+                    response.raise_for_status.return_value = None
+                    return response
+
+                mock_post.side_effect = change_settings_during_delivery
+                service.get_backend().send_test_message()
+
+                service.refresh_from_db()
+                self.assertEqual(new_settings, json.loads(service.config))
+                self.assertEqual(failed_at, service.last_failure_timestamp)
+                self.assertEqual(503, service.last_failure_status_code)
+                self.assertEqual("New destination failed", service.last_failure_error_message)
 
     @patch("alerts.service_backends.base.BaseWebhookBackend.safe_post")
     def test_task_for_removed_service_does_nothing(self, mock_post):

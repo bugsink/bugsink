@@ -149,7 +149,7 @@ def project_list(request, ownership_filter=None):
     })
 
 
-@atomic_for_request_method
+@immediate_atomic()  # GET can create the initial Single Team, so it needs a write transaction too.
 def project_new(request):
     if not user_can_create_project(request.user):
         raise PermissionDenied("You need to be a team admin to create a project")

@@ -41,12 +41,15 @@ def _safe_markdown(text):
     return text
 
 
-def _store_failure_info(service_config_id, exception, response=None):
+def _store_failure_info(service_config_id, settings_used, exception, response=None):
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
             config.last_failure_timestamp = timezone.now()
             config.last_failure_error_type = type(exception).__name__
             config.last_failure_error_message = str(exception)
@@ -67,19 +70,22 @@ def _store_failure_info(service_config_id, exception, response=None):
             pass
 
 
-def _store_success_info(service_config_id):
+def _store_success_info(service_config_id, settings_used):
     from alerts.models import MessagingServiceConfig
 
     with immediate_atomic(only_if_needed=True):
         try:
             config = MessagingServiceConfig.objects.get(id=service_config_id)
+            # Ignore results from settings that changed while the message was being sent.
+            if json.loads(config.config) != settings_used:
+                return
             config.clear_failure_status()
             config.save()
         except MessagingServiceConfig.DoesNotExist:
             pass
 
 
-def _post_text(webhook_url, text, service_config_id):
+def _post_text(webhook_url, text, service_config_id, settings_used):
     try:
         result = GoogleChatBackend.safe_post(
             webhook_url,
@@ -87,11 +93,11 @@ def _post_text(webhook_url, text, service_config_id):
             headers={"Content-Type": "application/json"},
         )
         result.raise_for_status()
-        _store_success_info(service_config_id)
+        _store_success_info(service_config_id, settings_used)
     except requests.RequestException as e:
-        _store_failure_info(service_config_id, e, getattr(e, "response", None))
+        _store_failure_info(service_config_id, settings_used, e, getattr(e, "response", None))
     except Exception as e:
-        _store_failure_info(service_config_id, e)
+        _store_failure_info(service_config_id, settings_used, e)
 
 
 @shared_task
@@ -110,6 +116,7 @@ def google_chat_backend_send_test_message(project_name, display_name, service_co
             f"• *Message Backend*: {_safe_markdown(display_name)}"
         ),
         service_config_id,
+        config,
     )
 
 
@@ -131,7 +138,7 @@ def google_chat_backend_send_alert(
     )
     if unmute_reason:
         text += f"\n*Unmute Reason*: {_safe_markdown(unmute_reason)}"
-    _post_text(webhook_url, text, service_config_id)
+    _post_text(webhook_url, text, service_config_id, config)
 
 
 class GoogleChatBackend(BaseWebhookBackend):

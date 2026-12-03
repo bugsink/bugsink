@@ -704,6 +704,24 @@ class TestAtomicTransactions(TransactionTestCase):
 
         self.assertEqual(["BEGIN"], [q["sql"] for q in queries_context if q["sql"].startswith("BEGIN")])
 
+    def test_failed_write_entry_does_not_make_later_reads_take_the_write_lock(self):
+        # Regression test: ImmediateAtomic left SQLite's BEGIN method patched when entering the transaction failed.
+        if connection.vendor != "sqlite":
+            self.skipTest("Checks SQLite transaction modes")
+
+        with durable_atomic():
+            with self.assertRaisesMessage(RuntimeError, "cannot be nested"):
+                with immediate_atomic():  # this will raise an exception because it is nested
+                    pass
+
+        # Start a separate read transaction on the same connection after handling the exception.
+        with CaptureQueriesContext(connection) as queries:
+            with durable_atomic():
+                User.objects.count()
+
+        # Before the fix, the failed entry left BEGIN patched to BEGIN IMMEDIATE, taking the write lock here.
+        self.assertEqual("BEGIN", queries[0]["sql"])
+
     def test_only_if_needed(self):
         with CaptureQueriesContext(connection) as queries_context:
             with immediate_atomic(only_if_needed=True):

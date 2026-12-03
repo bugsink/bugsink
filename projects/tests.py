@@ -396,6 +396,18 @@ class ProjectDeletionTestCase(TransactionTestCase):
 
 class ProjectFormTestCase(TransactionTestCase):
 
+    def test_first_single_team_project_form_creates_the_team(self):
+        user = User.objects.create_superuser(username="admin@example.com")
+        self.client.force_login(user)
+
+        get_settings()
+        with override_bugsink_settings(SINGLE_TEAM=True):
+            response = self.client.get(reverse("project_new"))
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("Single Team", Team.objects.get().name)
+        self.assertContains(response, "Single Team")
+
     def test_repository_url_can_be_saved_and_cleared(self):
         project = Project.objects.create(name="Core")
         for repository_url in ["https://github.com/example/core.git", "git@github.com:example/core.git", ""]:
