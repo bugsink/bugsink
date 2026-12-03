@@ -97,6 +97,9 @@ python manage.py test alerts api events issues
 
 # If you didn't clone the event-samples repository, you can run tests that don't depend on sample data like this:
 python manage.py test --exclude-tag=samples
+
+# Skip tests that require tools installed outside the Python environment
+python manage.py test --exclude-tag=non-python-deps
 ```
 
 ### Commit messages

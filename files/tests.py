@@ -1584,6 +1584,7 @@ class SentryCLITest(EnterContextMixin, LiveServerTestCase):
             ),
         )
 
+    @tag("non-python-deps")
     def test_sentry_js_upload(self):
         node = shutil.which("node")
         sentry = shutil.which("sentry")
