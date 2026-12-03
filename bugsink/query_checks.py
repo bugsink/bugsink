@@ -74,8 +74,9 @@ class QueryLocations:
             limit = self.limits[(alias, path, sql)]
             if count > limit:
                 source = linecache.getline(filename, line).strip()
+                # This formats a diagnostic, not SQL for execution.
                 message = (
-                    f"{description}: {count} SELECT queries on '{alias}' from {filename}:{line} "
+                    f"{description}: {count} SELECT queries on '{alias}' from {filename}:{line} "  # nosec B608
                     f"(limit {limit}).\n    {source}\n    SQL: {sql}"
                 )
                 if len(path) > 1:
