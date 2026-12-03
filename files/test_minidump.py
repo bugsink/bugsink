@@ -16,11 +16,8 @@ from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.query_checks import count_query_locations
 from projects.models import Project
 
-from .minidump import (
-    _debug_file_batches, _loaded_debug_file_batch,
-    build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind, extract_source_context,
-    read_source_lines,
-)
+from .minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind
+from .native import _debug_file_batches, _loaded_debug_file_batch, extract_source_context, read_source_lines
 from .models import File, FileMetadata, get_file_metadata_for_debug_ids
 from .storage_registry import get_storage, override_object_storages
 from .zip import open_zip_entry
@@ -235,13 +232,13 @@ int main(void) {
     def test_debug_file_batches_bound_count_and_bytes(self):
         expected = event_threads_for_process_state(self.process_state, self.project)
         for limit in ("DEBUG_FILE_BATCH_SIZE", "DEBUG_FILE_BATCH_MAX_BYTES"):
-            with self.subTest(limit=limit), patch(f"files.minidump.{limit}", 1):
+            with self.subTest(limit=limit), patch(f"files.native.{limit}", 1):
                 # Each of the four files gets its own batch, including files larger than the byte limit.
                 with self.assertNumQueries(6), count_query_locations("symbolication"):
                     threads = event_threads_for_process_state(self.process_state, self.project)
                 self.assertEqual(expected, threads)
 
-    @patch("files.minidump.DEBUG_FILE_BATCH_SIZE", 1)
+    @patch("files.native.DEBUG_FILE_BATCH_SIZE", 1)
     def test_debug_file_contents_are_released_between_batches(self):
         metadata = get_file_metadata_for_debug_ids(
             self.project, [symalot.normalize_debug_id(self.main_debug_id),
@@ -293,7 +290,7 @@ int main(void) {
             SimpleNamespace(instruction=0x1010), SimpleNamespace(instruction=0x4020),
         ] * 100)]
 
-        with patch("files.minidump.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
+        with patch("files.native.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(1, parse.call_count)
@@ -301,7 +298,7 @@ int main(void) {
             frame["function"] for frame in threads[0]["stacktrace"]["frames"]])
 
     def test_source_files_are_read_once_for_repeated_frames(self):
-        with patch("files.minidump.open_zip_entry", wraps=open_zip_entry) as read_source:
+        with patch("files.native.open_zip_entry", wraps=open_zip_entry) as read_source:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(2, read_source.call_count)  # main.c and worker.c, regardless of the number of frames.
