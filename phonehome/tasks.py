@@ -69,9 +69,9 @@ def send_if_due():
         # a fresh transaction avoids hogging the DB while doing network I/O
         if remote_messages is not None:
             RemoteMessage.objects.update(active=False)
-            # We control these notices, fetched at most hourly; a huge list would be a self-DoS.
-            with ignore_query_checks():
-                for position, remote_message in enumerate(remote_messages):
+            for position, remote_message in enumerate(remote_messages):
+                # We control these notices, fetched at most hourly; a huge list would be a self-DoS.
+                with ignore_query_checks():
                     stored_message, _ = RemoteMessage.objects.update_or_create(
                         key=remote_message["id"],
                         defaults={
@@ -80,16 +80,16 @@ def send_if_due():
                             "active": True,
                         },
                     )
-                    stored_message.parts.all().delete()
-                    RemoteMessagePart.objects.bulk_create([
-                        RemoteMessagePart(
-                            message=stored_message,
-                            position=part_position,
-                            text=part["text"],
-                            url=part.get("url", ""),
-                        )
-                        for part_position, part in enumerate(remote_message["parts"])
-                    ])
+                stored_message.parts.all().delete()
+                RemoteMessagePart.objects.bulk_create([
+                    RemoteMessagePart(
+                        message=stored_message,
+                        position=part_position,
+                        text=part["text"],
+                        url=part.get("url", ""),
+                    )
+                    for part_position, part in enumerate(remote_message["parts"])
+                ])
 
         message.sent_at = timezone.now()
         message.save()
