@@ -4,6 +4,7 @@ from django.conf import settings
 from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.transaction import immediate_atomic
+from bugsink.query_checks import count_query_locations
 from projects.models import Project
 from issues.factories import get_or_create_issue, denormalized_issue_fields
 from events.factories import create_event, create_event_data
@@ -358,7 +359,8 @@ class SearchTestCase(TransactionTestCase):
         self.assertEqual(search_x("k-0:v-0").count(), 2)
 
         # an "AND" query should yield the same 2
-        self.assertEqual(search_x("k-0:v-0 k-1:v-1").count(), 2)
+        with count_query_locations("tag search"):
+            self.assertEqual(search_x("k-0:v-0 k-1:v-1").count(), 2)
 
         # non-matching tag: no results
         self.assertEqual(search_x("k-0:nosuchthing").count(), 0)

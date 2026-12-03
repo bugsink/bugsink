@@ -8,6 +8,7 @@ from django.db.models import Q, Subquery, Count
 from collections import namedtuple
 
 from bugsink.moreiterutils import tuplewise
+from bugsink.query_checks import ignore_query_checks
 from events.models import Event
 
 from .models import TagValue, IssueTag, EventTag, _or_join
@@ -145,7 +146,9 @@ def _search(m2m_qs, fk_fieldname, project, obj_list, q):
         try:
             # Since we have project as a field on TagValue, we _could_ filter on project directly; with our current set
             # of indexes the below formulation is a nice way to reuse the index on TagKey (project, key) though.
-            tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
+            # Indexed lookups for human-entered filters cost only milliseconds; keep them separate.
+            with ignore_query_checks():
+                tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
         except TagValue.DoesNotExist:
             # if the tag doesn't exist, we can't have any issues with it; the below short-circuit is fine, I think (I
             # mean: we _could_ say "tag x is to blame" but that's not what one does generally in search, is it?
@@ -196,7 +199,9 @@ def search_event_tags(project, issue, parsed):
         try:
             # Since we have project as a field on TagValue, we _could_ filter on project directly; with our current set
             # of indexes the below formulation is a nice way to reuse the index on TagKey (project, key) though.
-            tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
+            # Indexed lookups for human-entered filters cost only milliseconds; keep them separate.
+            with ignore_query_checks():
+                tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
         except TagValue.DoesNotExist:
             # if the tag doesn't exist, we can't have any issues with it; the below short-circuit is fine, I think (I
             # mean: we _could_ say "tag x is to blame" but that's not what one does generally in search, is it?
