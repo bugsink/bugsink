@@ -27,6 +27,7 @@ from .utils import (
     get_title_for_exception_type_and_value, LOG_MESSAGE_TYPE)
 
 from .tasks import delete_issue_deps
+from bugsink.query_checks import query_location_limit
 
 
 class IncongruentStateException(Exception):
@@ -150,6 +151,7 @@ class Issue(models.Model):
         # because you're well past "this is something I can eyeball-analyse" territory at that point.
         return self._get_issue_tags(25, "Other...")
 
+    @query_location_limit(100)  # The key limit below bounds the deliberate per-key queries.
     def _get_issue_tags(self, other_cutoff, other_label):
         result = []
 
@@ -160,11 +162,15 @@ class Issue(models.Model):
             # not too many, and it's actually useful (and maybe even what you expect).
             base_qs = self.tags
 
+        # Each displayed key costs a query. 100 keys is already more than a useful overview needs,
+        # so stop there even if events contain many more.
         ds = base_qs.values("key")\
             .annotate(count_sum=models.Sum("count"))\
             .distinct()\
-            .order_by("key__key")
+            .order_by("key__key")[:100]
 
+        # Query per key to limit fetched values even for high-cardinality tags; a single query could load millions.
+        # See cd7f3978 for the performance comparison and why the single-query approach was reverted.
         for d in ds:
             issue_tags = [
                 issue_tag

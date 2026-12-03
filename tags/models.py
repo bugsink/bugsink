@@ -27,6 +27,7 @@ from django.db import connection
 from projects.models import Project
 from tags.utils import deduce_tags, is_mostly_unique
 from bugsink.moreiterutils import batched
+from bugsink.query_checks import count_query_locations
 from bugsink.app_settings import get_settings
 
 logger = logging.getLogger("bugsink.ingest")
@@ -202,6 +203,8 @@ def store_tags(event, issue, tags):
         _store_tags(event, issue, {k: v for k, v in kv_batch})
 
 
+# Each batch of at most 64 tags is checked separately, including MySQL's bulk-insert readbacks.
+@count_query_locations("store_tags batch")
 def _store_tags(event, issue, tags):
     def _uf(fields):
         # mysql "does not support updating conflicts with specifying unique fields that can trigger the upsert.";

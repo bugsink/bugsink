@@ -1,6 +1,7 @@
 from hashlib import sha1
 from io import BytesIO
 import os
+import tempfile
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -12,13 +13,16 @@ from django.utils._os import safe_join
 
 from bugsink.app_settings import override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from bugsink.query_checks import count_query_locations
 from projects.models import Project
 
 from .minidump import (
+    _debug_file_batches, _loaded_debug_file_batch,
     build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind, extract_source_context,
     read_source_lines,
 )
-from .models import File, FileMetadata
+from .models import File, FileMetadata, get_file_metadata_for_debug_ids
+from .storage_registry import get_storage, override_object_storages
 from .zip import open_zip_entry
 
 
@@ -159,8 +163,10 @@ int main(void) {
 
     def test_symbolication_with_source_context(self):
         used_metadata_ids = set()
-        threads = event_threads_for_process_state(
-            self.process_state, self.project, used_metadata_ids=used_metadata_ids)
+        # Two debug files and two source bundles: one metadata and one contents query for each kind.
+        with self.assertNumQueries(4), count_query_locations("symbolication"):
+            threads = event_threads_for_process_state(
+                self.process_state, self.project, used_metadata_ids=used_metadata_ids)
 
         self.assertEqual([
             {"id": 101, "crashed": True, "stacktrace": {"frames": [
@@ -203,6 +209,70 @@ int main(void) {
                 {"instruction_addr": "0x1010"}, {"instruction_addr": "0x3000"},
             ]}},
         ], threads)
+
+    def test_symbolication_queries_grow_per_batch_not_per_file(self):
+        modules = []
+        for i in range(65):
+            debug_id = f"{i + 1:032X}0"
+            self.store_file(debug_id, "dbg", (
+                f"MODULE Linux x86_64 {debug_id} module{i}\n"
+                f"FILE 0 source{i}.c\nFUNC 10 10 0 function{i}\n10 10 1 0\n"
+            ).encode())
+            modules.append(SimpleNamespace(addr=0x1000 + i * 0x100, size=0x100, debug_id=debug_id))
+
+        for count, queries in ((1, 3), (2, 3), (8, 3), (65, 4)):
+            with self.subTest(files=count):
+                self.process_state.modules = modules[:count]
+                self.process_state.threads = [SimpleNamespace(thread_id=101, frames=[
+                    SimpleNamespace(instruction=module.addr + 0x10) for module in modules[:count]
+                ])]
+                # Metadata for debug/source files, plus one contents query per batch of debug files.
+                with self.assertNumQueries(queries), count_query_locations("symbolication"):
+                    threads = event_threads_for_process_state(self.process_state, self.project)
+                self.assertEqual([f"function{i}" for i in range(count)], [
+                    frame["function"] for frame in threads[0]["stacktrace"]["frames"]])
+
+    def test_debug_file_batches_bound_count_and_bytes(self):
+        expected = event_threads_for_process_state(self.process_state, self.project)
+        for limit in ("DEBUG_FILE_BATCH_SIZE", "DEBUG_FILE_BATCH_MAX_BYTES"):
+            with self.subTest(limit=limit), patch(f"files.minidump.{limit}", 1):
+                # Each of the four files gets its own batch, including files larger than the byte limit.
+                with self.assertNumQueries(6), count_query_locations("symbolication"):
+                    threads = event_threads_for_process_state(self.process_state, self.project)
+                self.assertEqual(expected, threads)
+
+    @patch("files.minidump.DEBUG_FILE_BATCH_SIZE", 1)
+    def test_debug_file_contents_are_released_between_batches(self):
+        metadata = get_file_metadata_for_debug_ids(
+            self.project, [symalot.normalize_debug_id(self.main_debug_id),
+                           symalot.normalize_debug_id(self.worker_debug_id)], "dbg", defer_file_data=True)
+        for batch in _debug_file_batches(metadata):
+            with _loaded_debug_file_batch(batch):
+                loaded_files = [item.file for item in metadata.values() if "data" in item.file.__dict__]
+                self.assertEqual([item.file for item in batch], loaded_files)
+                with self.assertNumQueries(0):
+                    self.assertTrue(batch[0].file.get_raw_data())
+            # Keep the metadata alive, as the real caller does; it must not keep past batches' contents alive.
+            self.assertTrue(all("data" not in item.file.__dict__ for item in metadata.values()))
+
+    def test_external_debug_files_do_not_load_database_contents(self):
+        expected = event_threads_for_process_state(self.process_state, self.project)
+        with tempfile.TemporaryDirectory() as path, override_object_storages({
+            "file": {"local": {
+                "STORAGE": "files.storage.ObjectFileStorage", "OPTIONS": {"basepath": path},
+            }},
+        }):
+            # Mix external debug files with DB-backed source bundles.
+            for file in File.objects.filter(metadatas__file_type="dbg"):
+                with get_storage("file", "local").open(file.checksum, "wb") as f:
+                    f.write(file.data)
+                file.storage_backend = "local"
+                file.data = b""
+                file.save()
+            # Only the source bundles need a database contents query.
+            with self.assertNumQueries(3), count_query_locations("symbolication"):
+                threads = event_threads_for_process_state(self.process_state, self.project)
+            self.assertEqual(expected, threads)
 
     def test_symbolication_without_source_bundles(self):
         FileMetadata.objects.filter(file_type="src").delete()
@@ -259,7 +329,9 @@ int main(void) {
         with patch("files.minidump.symalot.minidump_modules",
                    return_value=self.process_state.modules):
             with patch("files.minidump.symalot.generate_cfi", wraps=symalot.generate_cfi) as parse:
-                build_cfi_map_from_minidump_bytes(b"", self.project, used_metadata_ids=used_metadata_ids)
+                # Look up the two debug files together, then load their contents together.
+                with self.assertNumQueries(2), count_query_locations("unwind information"):
+                    build_cfi_map_from_minidump_bytes(b"", self.project, used_metadata_ids=used_metadata_ids)
 
         self.assertEqual(2, parse.call_count)
         self.assertEqual(

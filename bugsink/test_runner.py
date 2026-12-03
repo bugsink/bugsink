@@ -17,6 +17,7 @@ from django.test.utils import iter_test_cases
 
 from .transaction import ImmediateAtomic
 from performance.context_managers import QueryCounter
+from .query_checks import count_query_locations, enable_query_checks
 
 
 def non_query_milliseconds(value):
@@ -102,7 +103,7 @@ def check_write_transactions(function):
 
     @wraps(function)
     def checked(*args, **kwargs):
-        with require_write_transaction():
+        with count_query_locations(f"{function.__module__}.{function.__qualname__}"), require_write_transaction():
             return function(*args, **kwargs)
 
     checked._checks_write_transactions = True
@@ -112,7 +113,7 @@ def check_write_transactions(function):
 class TransactionTestRunner(DiscoverRunner):
     """Require DB writes in requests, tasks and commands to be in an immediate_atomic block.
 
-    Also fail when an immediate_atomic block spends too long outside query execution.
+    Also check time outside queries in immediate_atomic and reject repeated SELECTs at the same location.
 
     Hooked up like so:
 
@@ -201,7 +202,11 @@ class TransactionTestRunner(DiscoverRunner):
 
         def BaseHandler__get_response(handler, request):
             # This wraps the whole view, including middleware. This might expose Django pain, but that's the point.
-            with require_write_transaction():
+            def description():
+                match = request.resolver_match
+                return f"{request.method} {match.view_name if match is not None else 'request'}"
+
+            with count_query_locations(description), require_write_transaction():
                 return original_BaseHandler__get_response(handler, request)
 
         with (
@@ -210,5 +215,6 @@ class TransactionTestRunner(DiscoverRunner):
             patch.object(BaseCommand, "__init__", BaseCommand__init__),
             patch.object(BaseHandler, "get_response", BaseHandler__get_response),
             check_transaction_durations(self.immediate_atomic_max_non_query_ms),
+            enable_query_checks(),
         ):
             return super().run_tests(test_labels, **kwargs)

@@ -2,6 +2,7 @@ from snappea.decorators import shared_task
 
 from bugsink.utils import get_model_topography, delete_deps_with_budget
 from bugsink.transaction import immediate_atomic, delay_on_commit
+from bugsink.query_checks import count_query_locations
 
 
 DELETE_ISSUE_DEPS_BATCH_SIZE = 500
@@ -26,6 +27,7 @@ def mark_orphaned_issues_sync(cutoff=None):
             return
 
 
+@count_query_locations("mark_orphaned_issues_batch")
 def mark_orphaned_issues_batch(cutoff=None, min_issue_id=None):
     # Returns the last examined issue ID, or None when there are no candidates left.
     from .models import mark_issues_for_deletion
@@ -49,18 +51,19 @@ def delete_marked_issues_sync():
     from .models import Issue
 
     while True:
-        # This selection needs no write transaction: each dependency batch is atomic, and a root deleted after this read
-        # is harmless because dependency deletion is idempotent.
-        issue_project_pairs = list(
-            Issue.objects.filter(is_deleted=True)
-            .order_by("id")
-            .values_list("id", "project_id")[:DELETE_MARKED_ISSUES_BATCH_SIZE]
-        )
-        if not issue_project_pairs:
-            return
+        with count_query_locations("marked issue batch"):
+            # This selection needs no write transaction: each dependency batch is atomic, and a root deleted
+            # after this read is harmless because dependency deletion is idempotent.
+            issue_project_pairs = list(
+                Issue.objects.filter(is_deleted=True)
+                .order_by("id")
+                .values_list("id", "project_id")[:DELETE_MARKED_ISSUES_BATCH_SIZE]
+            )
+            if not issue_project_pairs:
+                return
 
-        for issue_id, project_id in issue_project_pairs:
-            delete_issue_deps_sync(project_id, issue_id)
+            for issue_id, project_id in issue_project_pairs:
+                delete_issue_deps_sync(project_id, issue_id)
 
 
 def cleanup_orphaned_issues_sync(cutoff=None):
@@ -119,6 +122,7 @@ def delete_issue_deps_sync(project_id, issue_id):
         pass
 
 
+@count_query_locations("delete_issue_deps_batch")
 def delete_issue_deps_batch(project_id, issue_id):
     # Returns True when the deletion budget was exhausted and another batch is needed.
     from .models import Issue   # avoid circular import

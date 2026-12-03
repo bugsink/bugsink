@@ -70,3 +70,17 @@ jobs:
             echo "Bandit found issues (exit code $bandit_exit_code)"
             exit $bandit_exit_code
           fi
+
+  n-plus-one:
+    name: N+1 queries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test the source checker
+        run: python -m unittest discover -s tools -p 'test_check_n_plus_one.py'
+      - name: Check for per-item queries
+        run: python tools/check_n_plus_one.py

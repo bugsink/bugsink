@@ -207,7 +207,7 @@ def _get_issue_list_sort(request):
 def _issue_list_pt_2(request, project, state_filter, unapplied_issue_ids):
     sort = _get_issue_list_sort(request)
     issue_list = _filter_issue_list_by_state(
-        Issue.objects.filter(project=project, is_deleted=False),
+        project.issue_set.filter(is_deleted=False),
         state_filter,
     ).order_by(*ISSUE_LIST_SORTS[sort])
 

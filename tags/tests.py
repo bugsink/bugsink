@@ -1,9 +1,11 @@
 from unittest import TestCase as RegularTestCase
 from django.conf import settings
+from django.core.exceptions import BadRequest
 
 from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.transaction import immediate_atomic
+from bugsink.query_checks import count_query_locations
 from projects.models import Project
 from issues.factories import get_or_create_issue, denormalized_issue_fields
 from events.factories import create_event, create_event_data
@@ -159,6 +161,21 @@ class StoreTagsTestCase(TransactionTestCase):
         self.assertEqual(IssueTag.objects.filter(issue=self.issue).count(), 512)
 
 
+class IssueTagDisplayTestCase(TransactionTestCase):
+    def test_many_tag_keys_do_not_make_the_overview_query_every_key(self):
+        project = Project.objects.create(name="Test Project")
+        issue, _ = get_or_create_issue(project)
+        event = create_event(project, issue=issue)
+        store_tags(event, issue, {f"key-{i:03d}": "value" for i in range(101)})
+
+        for attribute in ("tags_summary", "tags_all"):
+            with self.subTest(attribute=attribute):
+                # One query lists the keys; each displayed key needs one more query for its values.
+                with self.assertNumQueries(101):
+                    groups = getattr(issue, attribute)
+                self.assertEqual([f"key-{i:03d}" for i in range(100)], [group[0].key.key for group in groups])
+
+
 class DigestTagsTestCase(TransactionTestCase):
     def test_auto_ip_address(self):
         project = Project.objects.create(name="Test Project")
@@ -262,6 +279,15 @@ class SearchParserTestCase(RegularTestCase):
 
         self.assertEqual(({}, 'key:"unterminated value'), parse_query('key:"unterminated value'))
 
+    def test_parser_limits_distinct_tag_filters_to_100(self):
+        query = " ".join(f"key{i}:value" for i in range(100))
+        self.assertEqual(len(parse_query(query).tags), 100)
+
+        # Repeating a key replaces its value; it doesn't add a filter.
+        self.assertEqual(parse_query(query + " key0:replacement").tags["key0"], "replacement")
+        with self.assertRaisesRegex(BadRequest, "Search supports at most 100 tag filters\\."):
+            parse_query(query + " another:value")
+
     def test_parser_supports_escaped_quotes(self):
         self.assertEqual(({"key": 'a "quoted" value'}, ""), parse_query(r'key:"a \"quoted\" value"'))
 
@@ -343,7 +369,8 @@ class SearchTestCase(TransactionTestCase):
         self.assertEqual(search_x("k-0:v-0").count(), 2)
 
         # an "AND" query should yield the same 2
-        self.assertEqual(search_x("k-0:v-0 k-1:v-1").count(), 2)
+        with count_query_locations("tag search"):
+            self.assertEqual(search_x("k-0:v-0 k-1:v-1").count(), 2)
 
         # non-matching tag: no results
         self.assertEqual(search_x("k-0:nosuchthing").count(), 0)
