@@ -22,7 +22,7 @@ from projects.models import Project
 from snappea import registry
 from snappea.decorators import shared_task
 
-from .query_checks import count_query_locations, query_location_limit, ignore_query_checks
+from .query_checks import count_query_locations, query_location_limit, ignore_n_plus_one
 
 
 class QueryChecksTestCase(TransactionTestCase):
@@ -149,14 +149,14 @@ class QueryChecksTestCase(TransactionTestCase):
     def test_exemption_does_not_hide_queries_after_the_block(self):
         with self.assertRaisesRegex(AssertionError, r"2 SELECT queries"):
             with count_query_locations("labels"):
-                with ignore_query_checks():
+                with ignore_n_plus_one():
                     for issue in self.fresh_issues():
                         issue.friendly_id()
                 for issue in self.fresh_issues():
                     issue.friendly_id()
 
     def test_exemption_does_not_hide_a_nested_operation(self):
-        with count_query_locations("outer"), ignore_query_checks():
+        with count_query_locations("outer"), ignore_n_plus_one():
             with self.assertRaisesRegex(AssertionError, r"2 SELECT queries"):
                 with count_query_locations("inner"):
                     for issue in self.fresh_issues():

@@ -9,7 +9,7 @@ from django.core.exceptions import BadRequest
 from collections import namedtuple
 
 from bugsink.moreiterutils import tuplewise
-from bugsink.query_checks import ignore_query_checks
+from bugsink.query_checks import ignore_n_plus_one
 from events.models import Event
 
 from .models import TagValue, IssueTag, EventTag, _or_join
@@ -153,7 +153,7 @@ def _search(m2m_qs, fk_fieldname, project, obj_list, q):
             # Since we have project as a field on TagValue, we _could_ filter on project directly; with our current set
             # of indexes the below formulation is a nice way to reuse the index on TagKey (project, key) though.
             # parse_query caps these at 100; 32 lookups measured about 17 ms on SQLite with 100k tag values.
-            with ignore_query_checks():
+            with ignore_n_plus_one():
                 tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
         except TagValue.DoesNotExist:
             # if the tag doesn't exist, we can't have any issues with it; the below short-circuit is fine, I think (I
@@ -206,7 +206,7 @@ def search_event_tags(project, issue, parsed):
             # Since we have project as a field on TagValue, we _could_ filter on project directly; with our current set
             # of indexes the below formulation is a nice way to reuse the index on TagKey (project, key) though.
             # parse_query caps these at 100; 32 lookups measured about 17 ms on SQLite with 100k tag values.
-            with ignore_query_checks():
+            with ignore_n_plus_one():
                 tag_value_obj = TagValue.objects.get(key__project=project, key__key=key, value=value)
         except TagValue.DoesNotExist:
             # if the tag doesn't exist, we can't have any issues with it; the below short-circuit is fine, I think (I

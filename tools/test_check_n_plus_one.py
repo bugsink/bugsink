@@ -97,7 +97,7 @@ class PerItemQueryTests(unittest.TestCase):
         self.assertEqual([], scan("""
             from .models import Project
             def example(ids):
-                with ignore_query_checks():
+                with ignore_n_plus_one():
                     for project_id in ids:
                         Project.objects.get(pk=project_id)
         """))

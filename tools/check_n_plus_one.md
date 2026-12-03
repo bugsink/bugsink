@@ -32,7 +32,7 @@ The step log includes locations and helper call chains for review.
 ## What a report means
 
 A report is a starting point for review. Batching, maintenance commands and
-small fixed loops can deliberately repeat queries. Existing `ignore_query_checks`
+small fixed loops can deliberately repeat queries. Existing `ignore_n_plus_one`
 and `query_location_limit` annotations are respected. Separately checked batch
 scopes stop counts being combined across batches; per-item queries inside those
 scopes are still reported.

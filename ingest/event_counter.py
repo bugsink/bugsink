@@ -4,7 +4,7 @@ from django.db.models import Min
 
 from bugsink.period_utils import add_periods_to_datetime, sub_periods_from_datetime
 from bugsink.utils import assert_
-from bugsink.query_checks import ignore_query_checks
+from bugsink.query_checks import ignore_n_plus_one
 
 
 def filter_for_periods(qs, period_name, nr_of_periods, now):
@@ -15,7 +15,7 @@ def filter_for_periods(qs, period_name, nr_of_periods, now):
 
 
 # This counting code has been heavily profiled; its query strategy is exempt as a whole.
-@ignore_query_checks()
+@ignore_n_plus_one()
 def get_total_events_in_period(qs_for_period, add_for_current=0):
     # We have indexes on digested_at prefixed with either (nothing, project, issue) which makes this efficient.
     # project_digest_order is the tie-breaker and makes tests make sense; it is assumed to not be necessarily part
@@ -52,7 +52,7 @@ def count_for_thresholds(qs, now, thresholds, add_for_current=0):
     return counts
 
 
-@ignore_query_checks()
+@ignore_n_plus_one()
 def state_for_threshold(qs_for_period, now, total_events_in_period, threshold):
     assert_(now.tzinfo == timezone.utc)
     period_name, nr_of_periods, gte_threshold = threshold

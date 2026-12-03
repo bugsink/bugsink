@@ -14,7 +14,7 @@ from django.db import connections
 _enabled = False  # The test runner enables checking in task worker threads too.
 _active_counter = ContextVar("query_location_counter", default=None)
 _location_limit = ContextVar("query_location_limit", default=None)
-_ignored = ContextVar("ignore_query_checks", default=False)
+_ignored = ContextVar("ignore_n_plus_one", default=False)
 
 # An experimental cutoff: distinguish callers without retaining the whole stack.
 MAX_APPLICATION_FRAMES = 8
@@ -123,7 +123,7 @@ def query_location_limit(limit):
 
 
 @contextmanager
-def ignore_query_checks():
+def ignore_n_plus_one():
     """Exempt deliberate or deferred work; record the reason beside the use."""
     token = _ignored.set(True)
     try:

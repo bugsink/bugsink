@@ -183,7 +183,7 @@ class Scanner:
     def reviewed(self, node, function, loop=None):
         for decorator in function.node.decorator_list:
             called = decorator.func if isinstance(decorator, ast.Call) else decorator
-            if name(called).split(".")[-1] in {"ignore_query_checks", "query_location_limit"}:
+            if name(called).split(".")[-1] in {"ignore_n_plus_one", "query_location_limit"}:
                 return True
         crossed_loop = False
         parent = self.parents.get(node)
@@ -193,7 +193,7 @@ class Scanner:
                 for item in parent.items:
                     expr = item.context_expr
                     called = name(expr.func) if isinstance(expr, ast.Call) else name(expr)
-                    if called.split(".")[-1] in {"ignore_query_checks", "query_location_limit"}:
+                    if called.split(".")[-1] in {"ignore_n_plus_one", "query_location_limit"}:
                         return True
                     if not crossed_loop and called.split(".")[-1] == "count_query_locations":
                         return True

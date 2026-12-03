@@ -13,7 +13,7 @@ from django.db import connection
 from bugsink.transaction import durable_atomic, immediate_atomic, assert_outside_immediate_atomic
 from bugsink.version import __version__
 from bugsink.app_settings import get_settings
-from bugsink.query_checks import ignore_query_checks
+from bugsink.query_checks import ignore_n_plus_one
 
 from snappea.decorators import shared_task
 from snappea.settings import get_settings as get_snappea_settings
@@ -71,7 +71,7 @@ def send_if_due():
             RemoteMessage.objects.update(active=False)
             for position, remote_message in enumerate(remote_messages):
                 # We control these notices, fetched at most hourly; a huge list would be a self-DoS.
-                with ignore_query_checks():
+                with ignore_n_plus_one():
                     stored_message, _ = RemoteMessage.objects.update_or_create(
                         key=remote_message["id"],
                         defaults={

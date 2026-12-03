@@ -20,7 +20,7 @@ from bugsink.api_capabilities import required_capability
 from bugsink.api_authorization import enforce_project_boundness, enforce_user_boundness_for_project
 from bugsink.authentication import get_token_for_authentication
 from bugsink.transaction import durable_atomic, immediate_atomic, delay_on_commit
-from bugsink.query_checks import ignore_query_checks
+from bugsink.query_checks import ignore_n_plus_one
 from bugsink.utils import assert_
 from bugsink.streams import handle_request_content_encoding, copy_stream_limited, MaxLengthExceeded
 from projects.models import Project
@@ -276,7 +276,7 @@ def artifact_bundle_assemble(request, organization_slug):
         return JsonResponse({"error": error}, status=400)
 
     # Deferred per-project authorization queries: K3 in bugsink/query_check_notes.md.
-    with ignore_query_checks():
+    with ignore_n_plus_one():
         for project in projects:
             enforce_project_boundness(request.auth_token, project)
             enforce_user_boundness_for_project(request.auth_token, "debug-files:upload", project)
@@ -298,7 +298,7 @@ def artifact_bundle_assemble(request, organization_slug):
         assemblies = []
         new_project_ids = []
         # Deferred per-project assembly lookups: K2 in bugsink/query_check_notes.md.
-        with ignore_query_checks():
+        with ignore_n_plus_one():
             for project in projects:
                 assembly, created = ArtifactBundleAssembly.objects.get_or_create(
                     project=project,
@@ -400,7 +400,7 @@ def difs_assemble(request, organization_slug, project_slug):
             # If a post-commit .delay() raises, later callbacks in that commit are skipped.
             # Commit per file so those skipped calls can't leave other files marked as assembling.
             with immediate_atomic():
-                with ignore_query_checks():
+                with ignore_n_plus_one():
                     assembly, created = DifAssembly.objects.get_or_create(
                         project=project, checksum=file_checksum, debug_id=debug_id)
                 if created:
