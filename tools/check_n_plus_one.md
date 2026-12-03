@@ -18,6 +18,17 @@ loop location, query location and helper call chain. `--helper-depth=0` checks
 only direct queries; `--json` produces structured output. Exit codes are 0 for
 no reports, 1 for review candidates and 2 for invalid arguments or syntax.
 
+## GitHub Actions
+
+The Linters workflow runs the checker and its own tests on every CI run.
+No dependencies or database are needed. It scans the whole repository because
+changes to helpers can affect loops in other files.
+
+Source reports currently produce a warning, while checker errors and failing
+self-tests fail the job. Existing diagnostic, retention and deliberate batching
+reports still need to be accounted for before source reports can block PRs.
+The step log includes locations and helper call chains for review.
+
 ## What a report means
 
 A report is a starting point for review. Batching, maintenance commands and
