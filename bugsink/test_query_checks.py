@@ -5,7 +5,9 @@
 # LLM generated, basically unreviewed
 
 from concurrent.futures import ThreadPoolExecutor
+from unittest import TestCase as RegularTestCase
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -22,6 +24,7 @@ from projects.models import Project
 from snappea import registry
 from snappea.decorators import shared_task
 
+from . import query_checks
 from .query_checks import count_query_locations, query_location_limit, ignore_n_plus_one
 
 
@@ -161,3 +164,27 @@ class QueryChecksTestCase(TransactionTestCase):
                 with count_query_locations("inner"):
                     for issue in self.fresh_issues():
                         issue.friendly_id()
+
+
+class TransactionLockQueryTests(RegularTestCase):
+    def test_only_the_exact_content_type_lock_query_is_exempt(self):
+        counter = query_checks.QueryLocations()
+        token = query_checks._active_counter.set(counter)
+        self.addCleanup(query_checks._active_counter.reset, token)
+        context = {"connection": SimpleNamespace(alias="default")}
+        sql = (
+            'SELECT "django_content_type"."id", "django_content_type"."app_label", "django_content_type"."model" '
+            'FROM "django_content_type" ORDER BY "django_content_type"."id" ASC LIMIT 1 FOR UPDATE'
+        )
+        with patch.object(query_checks, "application_call_path", return_value=((__file__, 1, 0),)):
+            # PostgreSQL quotes identifiers with double quotes; MySQL uses backticks.
+            for quoted_sql in (sql, sql.replace('"', '`')):
+                for _ in range(2):
+                    counter(lambda *args: None, quoted_sql, None, False, context)
+            counter.report("transaction locks")
+
+            # Ordinary reads of that same table must still be checked.
+            for _ in range(2):
+                counter(lambda *args: None, sql.removesuffix(" FOR UPDATE"), None, False, context)
+            with self.assertRaisesRegex(AssertionError, "2 SELECT queries"):
+                counter.report("application reads")

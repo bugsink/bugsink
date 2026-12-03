@@ -19,6 +19,13 @@ _ignored = ContextVar("ignore_n_plus_one", default=False)
 # An experimental cutoff: distinguish callers without retaining the whole stack.
 MAX_APPLICATION_FRAMES = 8
 
+# immediate_atomic acquires the single-writer lock with this SELECT on MySQL/PostgreSQL.
+# Like SQLite's BEGIN IMMEDIATE, this is transaction setup rather than an application lookup.
+IMMEDIATE_ATOMIC_LOCK_SQL = (
+    'SELECT "django_content_type"."id", "django_content_type"."app_label", "django_content_type"."model" '
+    'FROM "django_content_type" ORDER BY "django_content_type"."id" ASC LIMIT 1 FOR UPDATE'
+)
+
 
 def application_call_path():
     application_modules = {"bugsink", *settings.BUGSINK_APPS} - {"performance"}
@@ -50,6 +57,8 @@ class QueryLocations:
     def __call__(self, execute, sql, params, many, context):
         result = execute(sql, params, many, context)
         if _active_counter.get() is self and not _ignored.get() and sql.lstrip().upper().startswith("SELECT"):
+            if sql.replace('`', '"') == IMMEDIATE_ATOMIC_LOCK_SQL:
+                return result
             path = application_call_path()
             if path:
                 key = (context["connection"].alias, path, sql)
