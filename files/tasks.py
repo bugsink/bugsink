@@ -109,6 +109,8 @@ def create_files_from_local_files(local_files):
     return files_by_checksum
 
 
+# Each bounded file batch is checked separately, including any per-file queries inside it.
+@count_query_locations("create_files_from_local_files batch")
 def _create_files_from_local_files(local_files, write_storage):
     checksums = {checksum for checksum, filename, size, local_path in local_files}
     files_by_checksum = File.objects.only("id", "checksum").in_bulk(checksums, field_name="checksum")

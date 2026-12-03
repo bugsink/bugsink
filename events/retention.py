@@ -6,6 +6,7 @@ from django.db import transaction
 from datetime import timezone, datetime
 
 from bugsink.moreiterutils import pairwise, map_N_until
+from bugsink.query_checks import ignore_n_plus_one
 from bugsink.utils import assert_, nc_rnd
 from performance.context_managers import time_and_query_count
 
@@ -174,11 +175,13 @@ def get_irrelevance_pairs(project, epoch_bounds_with_irrelevance, qs_kwargs={"ne
     from .models import Event
 
     for (lower_bound, upper_bound), age_based_irrelevance in epoch_bounds_with_irrelevance:
-        d = Event.objects.filter(
-            get_epoch_bounds(lower_bound, upper_bound),
-            project=project,
-            **qs_kwargs,
-        ).aggregate(Max('irrelevance_for_retention'))
+        # Retention deliberately computes a separate maximum for each age group.
+        with ignore_n_plus_one():
+            d = Event.objects.filter(
+                get_epoch_bounds(lower_bound, upper_bound),
+                project=project,
+                **qs_kwargs,
+            ).aggregate(Max('irrelevance_for_retention'))
         max_event_irrelevance = d["irrelevance_for_retention__max"] or 0
 
         yield (age_based_irrelevance, max_event_irrelevance)
@@ -303,8 +306,10 @@ def evict_for_irrelevance(
         max_item_irrelevance = max_total_irrelevance - irrelevance_for_age
 
         current_max = max_event_count - evicted.total
-        evicted += evict_for_epoch_and_irrelevance(
-            project, epoch_ub_exclusive, max_item_irrelevance, current_max, include_never_evict)
+        # Each age group has its own cutoff; earlier evictions reduce the remaining target.
+        with ignore_n_plus_one():
+            evicted += evict_for_epoch_and_irrelevance(
+                project, epoch_ub_exclusive, max_item_irrelevance, current_max, include_never_evict)
 
         if max_item_irrelevance <= -1:
             # break: we've just done the most aggressive eviction possible: we're done for all epochs. (because the test

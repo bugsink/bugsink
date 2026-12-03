@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from django.db.models import Sum, Max
 
+from bugsink.query_checks import ignore_n_plus_one
 from bugsink.transaction import durable_atomic
 from snappea.models import Task, Stat
 from events.models import Event
@@ -53,7 +54,8 @@ class Command(BaseCommand):
             print("WARNING: when eviction is enabled, the numbers will be wrong")
 
             now = timezone.now()
-            with durable_atomic():
+            # This diagnostic intentionally queries seven fixed time windows.
+            with durable_atomic(), ignore_n_plus_one():
                 for window in [1, 10, 30, 60, 5 * 60, 60 * 60, 24 * 60 * 60]:
                     qs = Event.objects.filter(digested_at__gte=now - timedelta(seconds=window))
                     digested_in_window = qs.count()
