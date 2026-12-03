@@ -397,9 +397,12 @@ def difs_assemble(request, organization_slug, project_slug):
                 continue
 
         if assembly is None:
+            # If a post-commit .delay() raises, later callbacks in that commit are skipped.
+            # Commit per file so those skipped calls can't leave other files marked as assembling.
             with immediate_atomic():
-                assembly, created = DifAssembly.objects.get_or_create(
-                    project=project, checksum=file_checksum, debug_id=debug_id)
+                with ignore_query_checks():
+                    assembly, created = DifAssembly.objects.get_or_create(
+                        project=project, checksum=file_checksum, debug_id=debug_id)
                 if created:
                     delay_on_commit(assemble_dif, assembly.pk, file_chunks, file_info["name"])
 

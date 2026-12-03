@@ -1054,30 +1054,27 @@ class FilesTests(TransactionTestCase):
 
     @patch("files.tasks.extract_dif_kind")
     def test_difs_assemble_stores_project_scoped_metadata(self, mock_extract_dif_kind):
-        debug_id = uuid4()
-        data = b"debug"
-        checksum = sha1(data, usedforsecurity=False).hexdigest()
-        Chunk.objects.create(checksum=checksum, size=len(data), data=data)
+        files = {}
+        for name in ("debug-file", "other-debug-file"):
+            data = name.encode()
+            checksum = sha1(data, usedforsecurity=False).hexdigest()
+            Chunk.objects.create(checksum=checksum, size=len(data), data=data)
+            files[checksum] = {"chunks": [checksum], "debug_id": str(uuid4()), "name": name}
         mock_extract_dif_kind.return_value = "dbg"
 
         with bugsink_override_settings(FEATURE_MINIDUMPS=True):
             response = self.client.post(
                 f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/",
-                json.dumps({
-                    checksum: {
-                        "chunks": [checksum],
-                        "debug_id": str(debug_id),
-                        "name": "debug-file",
-                    },
-                }),
+                json.dumps(files),
                 content_type="application/json",
                 headers=self.token_headers,
             )
 
         self.assertEqual(200, response.status_code)
-        metadata = FileMetadata.objects.get(debug_id=debug_id, file_type="dbg")
-        self.assertEqual(self.project, metadata.project)
-        self.assertEqual("debug-file", metadata.file.filename)
+        for info in files.values():
+            metadata = FileMetadata.objects.get(debug_id=info["debug_id"], file_type="dbg")
+            self.assertEqual(self.project, metadata.project)
+            self.assertEqual(info["name"], metadata.file.filename)
 
     def test_difs_assemble_source_bundle(self):
         debug_id = uuid4()
