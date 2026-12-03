@@ -33,6 +33,7 @@ logger = logging.getLogger("bugsink.api")
 _KIBIBYTE = 1024
 _MEBIBYTE = 1024 * _KIBIBYTE
 CHUNK_UPLOAD_SIZE = 2 * _MEBIBYTE
+CHUNKS_PER_REQUEST = 1
 PROJECT_REQUIRED_MESSAGE = (
     "Starting with Bugsink 2.2.0, sourcemap uploads must name existing Bugsink project slugs. "
     "Use sentry-cli --project <project-slug>."
@@ -78,7 +79,7 @@ def get_chunk_upload_settings(request, organization_slug):
         # distinguish between chunkSize and maxRequestSize yet, so I'd rather keep them synced for easier reasoning.
         # Current codebase has been observed to work just fine with it though (tested w/ chunkSize=32 and
         # chunksPerRequest=100 and seeing sentry-cli do a single request with many small chunks).
-        "chunksPerRequest": 1,
+        "chunksPerRequest": CHUNKS_PER_REQUEST,
 
         "hashAlgorithm": "sha1",
         "compression": ["gzip"],
@@ -195,7 +196,6 @@ def get_and_renew_available_chunk_checksums(checksums):
 def chunk_upload(request, organization_slug):
     # Bugsink has a single-organization model; we simply ignore organization_slug
     # Chunks are projectless until assembly, so project boundness is enforced only when a project is supplied there.
-    # NOTE: we don't check against chunkSize, maxRequestSize and chunksPerRequest (yet), we expect the CLI to behave.
     if request.auth_token.is_user_bound and request.auth_token.is_project_bound:
         enforce_user_boundness_for_project(
             request.auth_token,
@@ -206,6 +206,10 @@ def chunk_upload(request, organization_slug):
     if request.method == "GET":
         # a GET at this endpoint returns a dict of settings that the CLI takes into account when uploading
         return get_chunk_upload_settings(request, organization_slug)
+
+    chunk_count = sum(len(request.FILES.getlist(field)) for field in ("file", "file_gzip"))
+    if chunk_count > CHUNKS_PER_REQUEST:
+        return JsonResponse({"error": f"Too many chunks; chunksPerRequest is {CHUNKS_PER_REQUEST}."}, status=413)
 
     # POST: upload (full-size) "chunks" and store them as Chunk objects; file.name whould be the sha1 of the content.
     try:

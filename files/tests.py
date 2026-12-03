@@ -44,7 +44,7 @@ from .tasks import (
     assemble_file, create_chunk, create_file_from_local_file, find_in_code_debug_ids,
     process_artifact_bundle, vacuum_files_sync,
 )
-from .views import CHUNK_UPLOAD_SIZE
+from .views import CHUNK_UPLOAD_SIZE, CHUNKS_PER_REQUEST
 
 
 User = get_user_model()
@@ -366,6 +366,7 @@ class FilesTests(TransactionTestCase):
         self.assertEqual(200, response.status_code)
         self.assertEqual(CHUNK_UPLOAD_SIZE, response.json()["chunkSize"])
         self.assertEqual(CHUNK_UPLOAD_SIZE, response.json()["maxRequestSize"])
+        self.assertEqual(CHUNKS_PER_REQUEST, response.json()["chunksPerRequest"])
         self.assertEqual(1234, response.json()["maxFileSize"])
         self.assertEqual(
             "https://bugsink.example.com/api/0/organizations/anyorg/chunk-upload/", response.json()["url"])
@@ -378,6 +379,23 @@ class FilesTests(TransactionTestCase):
         self.assertEqual(200, response.status_code)
         self.assertEqual(
             "https://uploads.example.com/bugsink/api/0/organizations/anyorg/chunk-upload/", response.json()["url"])
+
+    def test_chunk_upload_rejects_excess_chunks_before_storing_any(self):
+        for fields in (("file", "file"), ("file_gzip", "file_gzip"), ("file", "file_gzip")):
+            with self.subTest(fields=fields):
+                uploads = {}
+                for i, field in enumerate(fields):
+                    data = f"chunk {i}".encode()
+                    upload = BytesIO(gzip.compress(data) if field == "file_gzip" else data)
+                    upload.name = sha1(data, usedforsecurity=False).hexdigest()
+                    uploads.setdefault(field, []).append(upload)
+
+                response = self.client.post(
+                    "/api/0/organizations/anyorg/chunk-upload/", uploads, headers=self.token_headers)
+
+                self.assertEqual(413, response.status_code)
+                self.assertIn("chunksPerRequest", response.json()["error"])
+                self.assertFalse(Chunk.objects.exists())
 
     def test_chunk_upload_rejects_plain_chunk_larger_than_advertised(self):
         data = b"x" * (CHUNK_UPLOAD_SIZE + 1)
