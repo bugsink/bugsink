@@ -36,7 +36,10 @@ def _loaded_debug_file_batch(batch):
         files = [item.file for item in batch if item.file.storage_backend is None]
         try:
             if files:
-                contents = dict(File.objects.filter(pk__in={file.pk for file in files}).values_list("pk", "data"))
+                file_ids = {file.pk for file in files}
+                contents = dict(File.objects.filter(pk__in=file_ids).values_list("pk", "data"))
+                if file_ids - contents.keys():
+                    raise File.DoesNotExist("A debug file was deleted during symbolication")
                 for file in files:
                     file.data = contents[file.pk]
                 del contents

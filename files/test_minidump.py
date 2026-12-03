@@ -255,6 +255,14 @@ int main(void) {
             # Keep the metadata alive, as the real caller does; it must not keep past batches' contents alive.
             self.assertTrue(all("data" not in item.file.__dict__ for item in metadata.values()))
 
+    def test_batch_load_reports_a_file_deleted_after_lookup(self):
+        debug_id = symalot.normalize_debug_id(self.main_debug_id)
+        metadata = get_file_metadata_for_debug_ids(self.project, [debug_id], "dbg", defer_file_data=True)
+        File.objects.filter(pk=metadata[debug_id].file_id).delete()
+
+        with self.assertRaises(File.DoesNotExist), _loaded_debug_file_batch(list(metadata.values())):
+            self.fail("A deleted file must not be loaded")
+
     def test_external_debug_files_do_not_load_database_contents(self):
         expected = event_threads_for_process_state(self.process_state, self.project)
         with tempfile.TemporaryDirectory() as path, override_object_storages({
