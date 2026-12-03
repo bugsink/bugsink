@@ -13,6 +13,7 @@ from django.db import connection
 from bugsink.transaction import durable_atomic, immediate_atomic, assert_outside_immediate_atomic
 from bugsink.version import __version__
 from bugsink.app_settings import get_settings
+from bugsink.query_checks import ignore_query_checks
 
 from snappea.decorators import shared_task
 from snappea.settings import get_settings as get_snappea_settings
@@ -68,25 +69,27 @@ def send_if_due():
         # a fresh transaction avoids hogging the DB while doing network I/O
         if remote_messages is not None:
             RemoteMessage.objects.update(active=False)
-            for position, remote_message in enumerate(remote_messages):
-                stored_message, _ = RemoteMessage.objects.update_or_create(
-                    key=remote_message["id"],
-                    defaults={
-                        "applies_until_version": remote_message["applies_until_version"],
-                        "position": position,
-                        "active": True,
-                    },
-                )
-                stored_message.parts.all().delete()
-                RemoteMessagePart.objects.bulk_create([
-                    RemoteMessagePart(
-                        message=stored_message,
-                        position=part_position,
-                        text=part["text"],
-                        url=part.get("url", ""),
+            # We control these notices, fetched at most hourly; a huge list would be a self-DoS.
+            with ignore_query_checks():
+                for position, remote_message in enumerate(remote_messages):
+                    stored_message, _ = RemoteMessage.objects.update_or_create(
+                        key=remote_message["id"],
+                        defaults={
+                            "applies_until_version": remote_message["applies_until_version"],
+                            "position": position,
+                            "active": True,
+                        },
                     )
-                    for part_position, part in enumerate(remote_message["parts"])
-                ])
+                    stored_message.parts.all().delete()
+                    RemoteMessagePart.objects.bulk_create([
+                        RemoteMessagePart(
+                            message=stored_message,
+                            position=part_position,
+                            text=part["text"],
+                            url=part.get("url", ""),
+                        )
+                        for part_position, part in enumerate(remote_message["parts"])
+                    ])
 
         message.sent_at = timezone.now()
         message.save()
