@@ -21,6 +21,7 @@ from bugsink.api_authorization import enforce_project_boundness, enforce_user_bo
 from bugsink.authentication import get_token_for_authentication
 from bugsink.transaction import durable_atomic, immediate_atomic, delay_on_commit
 from bugsink.query_checks import ignore_query_checks
+from bugsink.utils import assert_
 from bugsink.streams import handle_request_content_encoding, copy_stream_limited, MaxLengthExceeded
 from projects.models import Project
 
@@ -207,14 +208,18 @@ def chunk_upload(request, organization_slug):
         # a GET at this endpoint returns a dict of settings that the CLI takes into account when uploading
         return get_chunk_upload_settings(request, organization_slug)
 
-    chunk_count = sum(len(request.FILES.getlist(field)) for field in ("file", "file_gzip"))
+    assert_(CHUNKS_PER_REQUEST == 1, "The upload handler processes at most one chunk.")
+    plain_chunks = request.FILES.getlist("file")
+    gzip_chunks = request.FILES.getlist("file_gzip")
+    chunk_count = len(plain_chunks) + len(gzip_chunks)
     if chunk_count > CHUNKS_PER_REQUEST:
         return JsonResponse({"error": f"Too many chunks; chunksPerRequest is {CHUNKS_PER_REQUEST}."}, status=413)
 
     # POST: upload (full-size) "chunks" and store them as Chunk objects; file.name whould be the sha1 of the content.
     try:
         # "file" and "file_gzip" are both possible multi-value keys for uploading (with associated semantics each)
-        for chunk in request.FILES.getlist("file"):
+        if plain_chunks:
+            chunk = plain_chunks[0]
             output_stream = BytesIO()
             copy_stream_limited(
                 chunk,
@@ -231,7 +236,8 @@ def chunk_upload(request, organization_slug):
 
             create_chunk(chunk.name, data)
 
-        for chunk in request.FILES.getlist("file_gzip"):
+        elif gzip_chunks:
+            chunk = gzip_chunks[0]
             output_stream = BytesIO()
             with GzipFile(fileobj=chunk, mode="rb") as gzip_stream:
                 copy_stream_limited(
