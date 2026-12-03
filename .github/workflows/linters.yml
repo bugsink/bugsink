@@ -83,14 +83,4 @@ jobs:
       - name: Test the source checker
         run: python -m unittest discover -s tools -p 'test_check_n_plus_one.py'
       - name: Check for per-item queries
-        # Existing diagnostic, retention and batch reports still need local exceptions.
-        # Report candidates without blocking PRs; checker errors still fail the job.
-        shell: bash
-        run: |
-          status=0
-          python tools/check_n_plus_one.py || status=$?
-          if [ "$status" -eq 1 ]; then
-            echo "::warning::N+1 query candidates found; see this step's log for locations and call chains."
-          else
-            exit "$status"
-          fi
+        run: python tools/check_n_plus_one.py

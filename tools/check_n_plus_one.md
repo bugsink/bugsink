@@ -24,10 +24,9 @@ The Linters workflow runs the checker and its own tests on every CI run.
 No dependencies or database are needed. It scans the whole repository because
 changes to helpers can affect loops in other files.
 
-Source reports currently produce a warning, while checker errors and failing
-self-tests fail the job. Existing diagnostic, retention and deliberate batching
-reports still need to be accounted for before source reports can block PRs.
-The step log includes locations and helper call chains for review.
+Source reports, checker errors and failing self-tests fail the job. The step
+log includes locations and helper call chains for review. Investigate reports
+before choosing a fix or a local exception with an explanation.
 
 ## What a report means
 
