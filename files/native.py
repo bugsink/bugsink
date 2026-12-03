@@ -47,7 +47,7 @@ def _loaded_debug_file_batch(batch):
                 file.__dict__.pop("data", None)
 
 
-def symbolicate_frames_by_debug_id(frames_by_debug_id, project, *, used_metadata_ids=None):
+def symbolicate_frames_by_debug_id(frames_by_debug_id, project, *, used_metadata_ids=None, prefer_source=False):
     metadata = get_file_metadata_for_debug_ids(project, frames_by_debug_id, "dbg", defer_file_data=True)
     source_frames_by_debug_id = {}
     for batch in _debug_file_batches(metadata):
@@ -55,7 +55,9 @@ def symbolicate_frames_by_debug_id(frames_by_debug_id, project, *, used_metadata
             for item in batch:
                 if used_metadata_ids is not None:
                     used_metadata_ids.add(item.id)
-                frames_by_filename = _symbolicate_frames(item.file, frames_by_debug_id[item.debug_id])
+                frames_by_filename = _symbolicate_frames(
+                    item.file, frames_by_debug_id[item.debug_id], prefer_source=prefer_source,
+                )
                 if frames_by_filename:
                     source_frames_by_debug_id[item.debug_id] = frames_by_filename
 
@@ -98,15 +100,16 @@ def extract_source_context(lines, center_line, context=5):
     return pre_context, context_line, post_context
 
 
-def _symbolicate_frames(file, frames):
+def _symbolicate_frames(file, frames, *, prefer_source):
     dif_bytes = file.get_raw_data()
     frames_by_filename = defaultdict(list)
     locations = symalot.lookup_addresses(dif_bytes, [rel for _, rel in frames])
     for (frame, _), infos in zip(frames, locations, strict=True):
         if infos:
-            # tentative understanding: lookup may give multiple results (e.g. inlined code). we just pick
-            # the first arbitrarily which is "good enough for a PoC until proven otherwise"
             line_info = infos[0]
+            if prefer_source:
+                # Cocoa dSYMs can return a source-less entry before the actual source location.
+                line_info = next((info for info in infos if info.filename and info.line), line_info)
 
             frame["function"] = line_info.function_name
             if line_info.filename:

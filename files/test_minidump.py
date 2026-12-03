@@ -17,7 +17,10 @@ from bugsink.query_checks import count_query_locations
 from projects.models import Project
 
 from .minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind
-from .native import _debug_file_batches, _loaded_debug_file_batch, extract_source_context, read_source_lines
+from .native import (
+    _debug_file_batches, _loaded_debug_file_batch, extract_source_context, read_source_lines,
+    symbolicate_frames_by_debug_id,
+)
 from .models import File, FileMetadata, get_file_metadata_for_debug_ids
 from .storage_registry import get_storage, override_object_storages
 from .zip import open_zip_entry
@@ -317,6 +320,20 @@ int main(void) {
         self.assertEqual(
             [{"instruction_addr": "0x1010"}, {"instruction_addr": "0x2010"}] * 100,
             threads[0]["stacktrace"]["frames"])
+
+    def test_preferring_source_skips_a_symbol_only_location(self):
+        frame = {"instruction_addr": "0x1010"}
+        debug_id = symalot.normalize_debug_id(self.main_debug_id)
+        locations = [
+            SimpleNamespace(function_name="outlined function", filename=None, line=0),
+            SimpleNamespace(function_name="main", filename="src/main.c", line=6),
+        ]
+        with patch("files.native.symalot.lookup_addresses", return_value=[locations]):
+            symbolicate_frames_by_debug_id({debug_id: [(frame, 0x10)]}, self.project, prefer_source=True)
+
+        self.assertEqual("main", frame["function"])
+        self.assertEqual("src/main.c", frame["filename"])
+        self.assertEqual("    return helper();", frame["context_line"])
 
     def test_cfi_is_prepared_once_for_repeated_modules(self):
         modules = list(self.process_state.modules) * 100
