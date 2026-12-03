@@ -14,10 +14,8 @@ from bugsink.app_settings import override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from projects.models import Project
 
-from .minidump import (
-    build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind, extract_source_context,
-    read_source_lines,
-)
+from .minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind
+from .native import extract_source_context, read_source_lines
 from .models import File, FileMetadata
 from .zip import open_zip_entry
 
@@ -223,7 +221,7 @@ int main(void) {
             SimpleNamespace(instruction=0x1010), SimpleNamespace(instruction=0x4020),
         ] * 100)]
 
-        with patch("files.minidump.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
+        with patch("files.native.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(1, parse.call_count)
@@ -231,7 +229,7 @@ int main(void) {
             frame["function"] for frame in threads[0]["stacktrace"]["frames"]])
 
     def test_source_files_are_read_once_for_repeated_frames(self):
-        with patch("files.minidump.open_zip_entry", wraps=open_zip_entry) as read_source:
+        with patch("files.native.open_zip_entry", wraps=open_zip_entry) as read_source:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(2, read_source.call_count)  # main.c and worker.c, regardless of the number of frames.
