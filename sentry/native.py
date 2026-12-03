@@ -89,7 +89,9 @@ def symbolicate_apple_crash(event_data, project):
             frames_by_debug_id[debug_id].append((frame, offset))
 
     try:
-        symbolicate_frames_by_debug_id(frames_by_debug_id, project, used_metadata_ids=used_metadata_ids)
+        symbolicate_frames_by_debug_id(
+            frames_by_debug_id, project, used_metadata_ids=used_metadata_ids, prefer_source=True,
+        )
     except (ValueError, BadZipFile, NotImplementedError, File.DoesNotExist, FileNotFoundError):
         # An unreadable debug file must not discard the event it would have enriched.
         logger.warning("Could not read native debug information", exc_info=True)
