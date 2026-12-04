@@ -242,21 +242,22 @@ class FileMetadata(models.Model):
         ]
 
 
-def get_file_metadata_for_debug_ids(project, debug_ids, file_type, *, defer_file_data=False):
-    """Return {debug_id: FileMetadata} for debug files visible to project."""
+def get_file_metadata_for_types(project, debug_ids, file_types, *, defer_file_data=False):
     debug_ids = set(debug_ids)
     if not debug_ids:
-        return {}
+        return []
 
     queryset = FileMetadata.objects.select_related("file")
     if defer_file_data:
         queryset = queryset.defer("file__data")
 
+    return queryset.filter(project=project, debug_id__in=debug_ids, file_type__in=file_types)
+
+
+def get_file_metadata_for_debug_ids(project, debug_ids, file_type, *, defer_file_data=False):
+    """Return {debug_id: FileMetadata} for debug files visible to project."""
     return {
         metadata.debug_id: metadata
-        for metadata in queryset.filter(
-            project=project,
-            debug_id__in=debug_ids,
-            file_type=file_type,
-        )
+        for metadata in get_file_metadata_for_types(
+            project, debug_ids, (file_type,), defer_file_data=defer_file_data)
     }

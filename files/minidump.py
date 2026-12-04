@@ -2,8 +2,9 @@ from collections import defaultdict
 
 import symalot
 
-from .models import get_file_metadata_for_debug_ids
-from .native import _debug_file_batches, _loaded_debug_file_batch, symbolicate_frames_by_debug_id
+from .native import (
+    _debug_file_batches, _loaded_debug_file_batch, get_native_debug_files, symbolicate_frames_by_debug_id,
+)
 
 
 def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_ids=None):
@@ -13,23 +14,23 @@ def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_
             debug_id = symalot.normalize_debug_id(module.debug_id)
             module_ids_by_debug_id[debug_id].add(module.debug_id)
 
-    metadata = get_file_metadata_for_debug_ids(project, module_ids_by_debug_id, "dbg", defer_file_data=True)
+    by_type = get_native_debug_files(project, module_ids_by_debug_id)
     frame_info_map = {}
-    for batch in _debug_file_batches(metadata):
-        with _loaded_debug_file_batch(batch):
-            for item in batch:
-                if used_metadata_ids is not None:
-                    used_metadata_ids.add(item.id)
-                _add_cfi_for_modules(frame_info_map, item.file, module_ids_by_debug_id[item.debug_id])
+    # Separate debug files can lack the unwind tables retained in the binary.
+    for file_type in ("exe", "lib", "dbg"):
+        metadata = {
+            debug_id: item for debug_id, item in by_type[file_type].items() if debug_id in module_ids_by_debug_id
+        }
+        for batch in _debug_file_batches(metadata):
+            with _loaded_debug_file_batch(batch):
+                for item in batch:
+                    if used_metadata_ids is not None:
+                        used_metadata_ids.add(item.id)
+                    cfi = symalot.generate_cfi(item.file.get_raw_data())
+                    if cfi:
+                        frame_info_map.update(dict.fromkeys(module_ids_by_debug_id.pop(item.debug_id), cfi))
 
     return frame_info_map
-
-
-def _add_cfi_for_modules(frame_info_map, file, module_ids):
-    dif_bytes = file.get_raw_data()
-    cfi = symalot.generate_cfi(dif_bytes)
-    for module_id in module_ids:
-        frame_info_map[module_id] = cfi
 
 
 def extract_dif_kind(dif_bytes):
