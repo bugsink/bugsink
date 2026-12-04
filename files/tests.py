@@ -1150,8 +1150,8 @@ class FilesTests(TransactionTestCase):
         self.assertEqual(self.project, metadata.project)
         self.assertEqual(data, metadata.file.get_raw_data())
 
-    @patch("files.minidump.extract_source_context")
-    @patch("files.minidump.symalot.lookup_addresses")
+    @patch("files.native.extract_source_context")
+    @patch("files.native.symalot.lookup_addresses")
     @patch("files.minidump.symalot.normalize_debug_id")
     def test_minidump_symbolication_uses_project_scoped_debug_files(
         self,

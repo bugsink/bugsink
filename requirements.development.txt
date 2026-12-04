@@ -1,5 +1,5 @@
 # testing/development only:
 coverage
-sentry-cli
+sentry-cli<4
 ruff
 bandit

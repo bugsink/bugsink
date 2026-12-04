@@ -16,10 +16,10 @@ from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.query_checks import count_query_locations
 from projects.models import Project
 
-from .minidump import (
-    _debug_file_batches, _loaded_debug_file_batch,
-    build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind, extract_source_context,
-    read_source_lines,
+from .minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state, extract_dif_kind
+from .native import (
+    _debug_file_batches, _loaded_debug_file_batch, extract_source_context, read_source_lines,
+    symbolicate_frames_by_debug_id,
 )
 from .models import File, FileMetadata, get_file_metadata_for_debug_ids
 from .storage_registry import get_storage, override_object_storages
@@ -235,13 +235,13 @@ int main(void) {
     def test_debug_file_batches_bound_count_and_bytes(self):
         expected = event_threads_for_process_state(self.process_state, self.project)
         for limit in ("DEBUG_FILE_BATCH_SIZE", "DEBUG_FILE_BATCH_MAX_BYTES"):
-            with self.subTest(limit=limit), patch(f"files.minidump.{limit}", 1):
+            with self.subTest(limit=limit), patch(f"files.native.{limit}", 1):
                 # Each of the four files gets its own batch, including files larger than the byte limit.
                 with self.assertNumQueries(6), count_query_locations("symbolication"):
                     threads = event_threads_for_process_state(self.process_state, self.project)
                 self.assertEqual(expected, threads)
 
-    @patch("files.minidump.DEBUG_FILE_BATCH_SIZE", 1)
+    @patch("files.native.DEBUG_FILE_BATCH_SIZE", 1)
     def test_debug_file_contents_are_released_between_batches(self):
         metadata = get_file_metadata_for_debug_ids(
             self.project, [symalot.normalize_debug_id(self.main_debug_id),
@@ -254,6 +254,14 @@ int main(void) {
                     self.assertTrue(batch[0].file.get_raw_data())
             # Keep the metadata alive, as the real caller does; it must not keep past batches' contents alive.
             self.assertTrue(all("data" not in item.file.__dict__ for item in metadata.values()))
+
+    def test_batch_load_reports_a_file_deleted_after_lookup(self):
+        debug_id = symalot.normalize_debug_id(self.main_debug_id)
+        metadata = get_file_metadata_for_debug_ids(self.project, [debug_id], "dbg", defer_file_data=True)
+        File.objects.filter(pk=metadata[debug_id].file_id).delete()
+
+        with self.assertRaises(File.DoesNotExist), _loaded_debug_file_batch(list(metadata.values())):
+            self.fail("A deleted file must not be loaded")
 
     def test_external_debug_files_do_not_load_database_contents(self):
         expected = event_threads_for_process_state(self.process_state, self.project)
@@ -293,7 +301,7 @@ int main(void) {
             SimpleNamespace(instruction=0x1010), SimpleNamespace(instruction=0x4020),
         ] * 100)]
 
-        with patch("files.minidump.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
+        with patch("files.native.symalot.lookup_addresses", wraps=symalot.lookup_addresses) as parse:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(1, parse.call_count)
@@ -301,7 +309,7 @@ int main(void) {
             frame["function"] for frame in threads[0]["stacktrace"]["frames"]])
 
     def test_source_files_are_read_once_for_repeated_frames(self):
-        with patch("files.minidump.open_zip_entry", wraps=open_zip_entry) as read_source:
+        with patch("files.native.open_zip_entry", wraps=open_zip_entry) as read_source:
             threads = event_threads_for_process_state(self.process_state, self.project)
 
         self.assertEqual(2, read_source.call_count)  # main.c and worker.c, regardless of the number of frames.
@@ -320,6 +328,20 @@ int main(void) {
         self.assertEqual(
             [{"instruction_addr": "0x1010"}, {"instruction_addr": "0x2010"}] * 100,
             threads[0]["stacktrace"]["frames"])
+
+    def test_preferring_source_skips_a_symbol_only_location(self):
+        frame = {"instruction_addr": "0x1010"}
+        debug_id = symalot.normalize_debug_id(self.main_debug_id)
+        locations = [
+            SimpleNamespace(function_name="outlined function", filename=None, line=0),
+            SimpleNamespace(function_name="main", filename="src/main.c", line=6),
+        ]
+        with patch("files.native.symalot.lookup_addresses", return_value=[locations]):
+            symbolicate_frames_by_debug_id({debug_id: [(frame, 0x10)]}, self.project, prefer_source=True)
+
+        self.assertEqual("main", frame["function"])
+        self.assertEqual("src/main.c", frame["filename"])
+        self.assertEqual("    return helper();", frame["context_line"])
 
     def test_cfi_is_prepared_once_for_repeated_modules(self):
         modules = list(self.process_state.modules) * 100
