@@ -43,7 +43,6 @@ FUNC 10 10 0 main
             },
         }
 
-    @override_settings(FEATURE_MINIDUMPS=True)
     def assemble(self, project=None):
         project = project or self.project
         response = self.client.post(

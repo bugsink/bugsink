@@ -315,19 +315,18 @@ class FilesTests(TransactionTestCase):
             debug_files_upload=True,
         )
 
-        with bugsink_override_settings(FEATURE_MINIDUMPS=True):
-            response = self.client.post(
-                f"/api/0/projects/anyorg/{other_project.slug}/files/difs/assemble/",
-                "{}",
-                content_type="application/json",
-                headers={"Authorization": f"Bearer {token.token}"},
-            )
-            unknown_response = self.client.post(
-                "/api/0/projects/anyorg/missing-project/files/difs/assemble/",
-                "{}",
-                content_type="application/json",
-                headers={"Authorization": f"Bearer {token.token}"},
-            )
+        response = self.client.post(
+            f"/api/0/projects/anyorg/{other_project.slug}/files/difs/assemble/",
+            "{}",
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {token.token}"},
+        )
+        unknown_response = self.client.post(
+            "/api/0/projects/anyorg/missing-project/files/difs/assemble/",
+            "{}",
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {token.token}"},
+        )
 
         self.assertEqual(403, response.status_code)
         self.assertEqual(
@@ -346,12 +345,11 @@ class FilesTests(TransactionTestCase):
         headers = {"Authorization": f"Bearer {token.token}"}
         url = f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/"
 
-        with bugsink_override_settings(FEATURE_MINIDUMPS=True):
-            denied_response = self.client.post(url, "{}", content_type="application/json", headers=headers)
-            membership = ProjectMembership.objects.get(project=self.project, user=self.user)
-            membership.role = ProjectRole.ADMIN
-            membership.save(update_fields=["role"])
-            allowed_response = self.client.post(url, "{}", content_type="application/json", headers=headers)
+        denied_response = self.client.post(url, "{}", content_type="application/json", headers=headers)
+        membership = ProjectMembership.objects.get(project=self.project, user=self.user)
+        membership.role = ProjectRole.ADMIN
+        membership.save(update_fields=["role"])
+        allowed_response = self.client.post(url, "{}", content_type="application/json", headers=headers)
 
         self.assertEqual(403, denied_response.status_code)
         self.assertEqual(
@@ -1106,13 +1104,12 @@ class FilesTests(TransactionTestCase):
             files[checksum] = {"chunks": [checksum], "debug_id": str(uuid4()), "name": name}
         mock_extract_dif_kind.return_value = "dbg"
 
-        with bugsink_override_settings(FEATURE_MINIDUMPS=True):
-            response = self.client.post(
-                f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/",
-                json.dumps(files),
-                content_type="application/json",
-                headers=self.token_headers,
-            )
+        response = self.client.post(
+            f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/",
+            json.dumps(files),
+            content_type="application/json",
+            headers=self.token_headers,
+        )
 
         self.assertEqual(200, response.status_code)
         for info in files.values():
@@ -1135,15 +1132,14 @@ class FilesTests(TransactionTestCase):
         checksum = sha1(data, usedforsecurity=False).hexdigest()
         Chunk.objects.create(checksum=checksum, size=len(data), data=data)
 
-        with bugsink_override_settings(FEATURE_MINIDUMPS=True):
-            response = self.client.post(
-                f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/",
-                json.dumps({
-                    checksum: {"chunks": [checksum], "debug_id": str(debug_id), "name": "example.src.zip"},
-                }),
-                content_type="application/json",
-                headers=self.token_headers,
-            )
+        response = self.client.post(
+            f"/api/0/projects/anyorg/{self.project.slug}/files/difs/assemble/",
+            json.dumps({
+                checksum: {"chunks": [checksum], "debug_id": str(debug_id), "name": "example.src.zip"},
+            }),
+            content_type="application/json",
+            headers=self.token_headers,
+        )
 
         self.assertEqual(200, response.status_code)
         metadata = FileMetadata.objects.get(debug_id=debug_id, file_type="src")

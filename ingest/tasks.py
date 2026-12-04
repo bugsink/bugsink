@@ -90,10 +90,8 @@ def digest(event_id, event_metadata):
             # We parse before entering immediate_atomic so this work doesn't hold the database write lock.
             # TODO error handling
             used_metadata_ids = merge_minidump_event(event_data, minidump_bytes, project)
-        elif get_settings().FEATURE_MINIDUMPS:
-            used_metadata_ids = symbolicate_apple_crash(event_data, project)
         else:
-            used_metadata_ids = None
+            used_metadata_ids = symbolicate_apple_crash(event_data, project)
 
         if used_metadata_ids:
             delay_on_commit(
