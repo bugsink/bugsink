@@ -39,7 +39,6 @@ from .models import StoreEnvelope, DontStoreEnvelope, Envelope
 
 HTTP_429_TOO_MANY_REQUESTS = 429
 HTTP_400_BAD_REQUEST = 400
-HTTP_404_NOT_FOUND = 404
 HTTP_413_CONTENT_TOO_LARGE = 413
 HTTP_501_NOT_IMPLEMENTED = 501
 
@@ -359,12 +358,7 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
         def factory(item_headers):
             type_ = item_headers.get("type")
 
-            if ((type_ not in ["event", "attachment"]) or
-                    (item_headers.get("type") == "attachment" and
-                     item_headers.get("attachment_type") != "event.minidump") or
-                    (item_headers.get("type") == "attachment" and
-                     item_headers.get("attachment_type") == "event.minidump" and
-                     not get_settings().FEATURE_MINIDUMPS)):
+            if type_ != "event" and (type_ != "attachment" or item_headers.get("attachment_type") != "event.minidump"):
 
                 # non-event/minidumps can be discarded; (the somewhat arbitrary size limit is no problem because we have
                 # the envelope limit to protect us, and we incur almost no cost (NullWriter))
@@ -404,7 +398,7 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
             items_by_type[type_].append(output_stream)
 
         event_count = len(items_by_type.get("event", []))
-        minidump_count = len(items_by_type.get("attachment", [])) if get_settings().FEATURE_MINIDUMPS else 0
+        minidump_count = len(items_by_type.get("attachment", []))
 
         if event_count + minidump_count == 0:
             logger.info("no event or minidump found in envelope, ignoring this envelope.")
@@ -585,9 +579,6 @@ class MinidumpAPIView(BaseIngestAPIView):
     # I'm not 100% sure whether "philosophically" the minidump endpoint is also "ingesting"; we'll see.
 
     def post(self, request, project_pk=None):
-        if not get_settings().FEATURE_MINIDUMPS:
-            return JsonResponse({"detail": "minidumps not enabled"}, status=HTTP_404_NOT_FOUND)
-
         # not reusing the CORS stuff here; minidump-from-browser doesn't make sense.
 
         # NOTE for multipart requests this is actually interpreted as the total size of the request body, which

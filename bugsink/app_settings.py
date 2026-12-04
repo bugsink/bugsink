@@ -112,7 +112,6 @@ DEFAULTS = {
 
     # Feature flags:
     "FEATURE_BROTLI": True,
-    "FEATURE_MINIDUMPS": False,  # minidumps are experimental/early-stage and likely a DOS-magnet; disabled by default
 
     # Private/undocumented extension API:
     "EXTRA_URLCONF_MODULES": [],

@@ -4,7 +4,6 @@ import json
 from uuid import uuid4
 from zipfile import ZipFile
 
-from bugsink.app_settings import override_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from compat.dsn import get_header_value
 from events.models import Event
@@ -13,7 +12,6 @@ from projects.models import Project
 
 
 class AppleCrashIngestTests(TransactionTestCase):
-    @override_settings(FEATURE_MINIDUMPS=True)
     def test_envelope_symbolicates_the_exception_and_threads(self):
         project = Project.objects.create(name="inventory")
         debug_id = "01234567-89ab-cdef-0123-456789abcdef"

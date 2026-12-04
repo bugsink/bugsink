@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+* Remove `FEATURE_MINIDUMPS`. Minidump ingestion, native debug-file uploads, and Cocoa symbolication are always enabled.
+
 ## 2.7.1 (26 November 2026)
 
 ### Security

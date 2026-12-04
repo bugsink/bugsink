@@ -329,9 +329,6 @@ def artifact_bundle_assemble(request, organization_slug):
 @csrf_exempt  # we're in API context here; this could potentially be pulled up to a higher level though
 @requires_auth_token("debug-files:upload", methods=["POST"])
 def difs_assemble(request, organization_slug, project_slug):
-    if not get_settings().FEATURE_MINIDUMPS:
-        return JsonResponse({"detail": "minidumps not enabled"}, status=404)
-
     project = Project.objects.filter(slug=project_slug, is_deleted=False).first()
     if project is None:
         return JsonResponse({"detail": "Project not found: %s" % project_slug}, status=404)
