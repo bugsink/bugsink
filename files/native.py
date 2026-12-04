@@ -6,12 +6,19 @@ import symalot
 
 from bugsink.streams import MaxDataReader, MaxLengthExceeded
 from bugsink.query_checks import count_query_locations
-from .models import File, get_file_metadata_for_debug_ids
+from .models import File, get_file_metadata_for_debug_ids, get_file_metadata_for_types
 from .zip import open_zip_entry
 
 
 DEBUG_FILE_BATCH_SIZE = 64
 DEBUG_FILE_BATCH_MAX_BYTES = 16 * 1024 * 1024
+
+
+def get_native_debug_files(project, debug_ids):
+    by_type = {"dbg": {}, "exe": {}, "lib": {}}
+    for metadata in get_file_metadata_for_types(project, debug_ids, by_type, defer_file_data=True):
+        by_type[metadata.file_type][metadata.debug_id] = metadata
+    return by_type
 
 
 def _debug_file_batches(metadata):
@@ -51,7 +58,8 @@ def _loaded_debug_file_batch(batch):
 
 
 def symbolicate_frames_by_debug_id(frames_by_debug_id, project, *, used_metadata_ids=None, prefer_source=False):
-    metadata = get_file_metadata_for_debug_ids(project, frames_by_debug_id, "dbg", defer_file_data=True)
+    by_type = get_native_debug_files(project, frames_by_debug_id)
+    metadata = by_type["lib"] | by_type["exe"] | by_type["dbg"]
     source_frames_by_debug_id = {}
     for batch in _debug_file_batches(metadata):
         with _loaded_debug_file_batch(batch):

@@ -196,6 +196,18 @@ int main(void) {
         ], threads)
         self.assertEqual(set(FileMetadata.objects.values_list("id", flat=True)), used_metadata_ids)
 
+    def test_symbolication_uses_a_binary_when_no_separate_debug_file_exists(self):
+        for file_type in ("exe", "lib"):
+            with self.subTest(file_type=file_type):
+                FileMetadata.objects.exclude(file_type="src").update(file_type=file_type)
+
+                threads = event_threads_for_process_state(self.process_state, self.project)
+
+                frame = threads[0]["stacktrace"]["frames"][2]
+                self.assertEqual("main", frame["function"])
+                self.assertEqual("src/main.c", frame["filename"])
+                self.assertEqual(6, frame["lineno"])
+
     def test_symbolication_without_debug_files(self):
         FileMetadata.objects.filter(file_type="dbg").delete()
 
@@ -372,10 +384,13 @@ STACK CFI INIT 2170 8 .cfa: $rsp 8 + .ra: .cfa -8 + ^
         with open(filename, "rb") as f:
             minidump_bytes = f.read()
 
-        frame_infos = build_cfi_map_from_minidump_bytes(minidump_bytes, self.project)
-        process_state = symalot.process_minidump(minidump_bytes, cfi=frame_infos)
-        frames = process_state.threads[process_state.requesting_thread].frames
+        for file_type in ("dbg", "exe", "lib"):
+            with self.subTest(file_type=file_type):
+                FileMetadata.objects.filter(debug_id=symalot.normalize_debug_id(debug_id)).update(file_type=file_type)
+                frame_infos = build_cfi_map_from_minidump_bytes(minidump_bytes, self.project)
+                process_state = symalot.process_minidump(minidump_bytes, cfi=frame_infos)
+                frames = process_state.threads[process_state.requesting_thread].frames
 
-        self.assertEqual(0x402170, frames[0].instruction)
-        self.assertEqual(0x401fce, frames[1].instruction)
-        self.assertEqual("cfi", frames[1].trust)  # Recovered using our debug file, not guessed by stack scanning.
+                self.assertEqual(0x402170, frames[0].instruction)
+                self.assertEqual(0x401fce, frames[1].instruction)
+                self.assertEqual("cfi", frames[1].trust)  # Recovered using the uploaded file.
