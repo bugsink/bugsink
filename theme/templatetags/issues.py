@@ -77,6 +77,9 @@ def _core_pygments(code, filename=None, platform=None):
     return result
 
 
+MAX_PYGMENTIZE_LINE_LENGTH = 1024
+
+
 def _pygmentize_lines(lines, filename=None, platform=None):
     if lines == []:
         # special case; sending the empty string to pygments will result in one newline too many
@@ -87,6 +90,9 @@ def _pygmentize_lines(lines, filename=None, platform=None):
     # integration w/ Django giving a TemplateSyntaxError (see assets/sentry-sdk-issues/django-templates.md).
     # we also add a space to the empty lines to make sure that they are not removed by the pygments formatter
     lines = [" " if line == "" else line for line in [l.replace("\n", "") for l in lines]]
+    if any(len(line) > MAX_PYGMENTIZE_LINE_LENGTH for line in lines):
+        return lines  # no mark_safe here, template-formatting will deal with it (this is from the event data)
+
     code = "\n".join(lines)
 
     resulting_code = _core_pygments(code, filename=filename, platform=platform)

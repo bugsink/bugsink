@@ -93,6 +93,15 @@ class TestPygmentizeLineLineCountHandling(RegularTestCase):
     def test_pygmentize_lines_newline_on_otherwise_empty_line(self):
         self._pygmentize_lines(["\n", "\n", "\n"])
 
+    def test_pygmentize_lines_skips_long_lines(self):
+        long_line = "<script>" + "x" * 2000 + "</script>"
+        with patch("theme.templatetags.issues._core_pygments") as mock_core_pygments:
+            result = actual_pygmentize_lines([long_line], filename="app.js", platform="javascript")
+
+        mock_core_pygments.assert_not_called()
+        self.assertEqual([long_line], result)
+        self.assertNotIsInstance(result[0], SafeString)
+
 
 class TestChooseLexerForPattern(RegularTestCase):
     def test_choose_lexer_for_pattern(self):
@@ -201,6 +210,24 @@ class TestPygmentizeEscapeMarkSafe(RegularTestCase):
             # pygmentize does" is not very useful, as it may change in the future.
             self.assertFalse("<script>" in line)
             self.assertFalse("</script>" in line)
+
+    def test_long_line_is_not_marked_safe(self):
+        long_line = "<script>" + "x" * 2000 + "</script>"
+        out = pygmentize(
+            {
+                "filename": "app.js",
+                "pre_context": ["const a = 1;"],
+                "context_line": long_line,
+                "post_context": ["const b = 2;"],
+            },
+            platform="javascript",
+        )
+
+        self.assertEqual(["const a = 1;"], out["pre_context"])
+        self.assertEqual(long_line, out["context_line"])
+        self.assertEqual(["const b = 2;"], out["post_context"])
+        for line in out["pre_context"] + [out["context_line"]] + out["post_context"]:
+            self.assertNotIsInstance(line, SafeString)
 
 
 class TimestampWithMillisTagTest(RegularTestCase):
