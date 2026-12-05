@@ -2,6 +2,8 @@ from urllib.parse import unquote
 from unittest import TestCase as RegularTestCase
 from unittest.mock import patch
 
+from pygments import RegexBudget
+
 from django.contrib.auth import get_user_model
 from django.utils.safestring import SafeString
 from django.utils.html import conditional_escape
@@ -182,6 +184,17 @@ class TestFormatVar(RegularTestCase):
 
 
 class TestPygmentizeEscapeMarkSafe(RegularTestCase):
+
+    def test_exhausted_budget_returns_plain_text_for_template_escaping(self):
+        source = '<script>my script</script>'
+        result = pygmentize({
+            'filename': 'test.js',
+            'context_line': source,
+        }, platform='javascript', budget=RegexBudget(0))
+
+        self.assertEqual(source, result['context_line'])
+        self.assertNotIsInstance(result['context_line'], SafeString)
+        self.assertEqual('&lt;script&gt;my script&lt;/script&gt;', conditional_escape(result['context_line']))
 
     def test_escapes_html_in_all_contexts(self):
         out = pygmentize(

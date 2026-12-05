@@ -2,7 +2,7 @@
 {% load issues %}
 
 {% for frame in exception.stacktrace.frames %}
-    {% with frame=frame|pygmentize:event.platform %}
+    {% pygmentize frame event.platform highlight_budget as frame %}
 
     <div class="bg-white dark:bg-slate-700 w-full font-mono"> {# per frame div #}
         {% if frame.raise_point %}<span id="raise"></span>{% endif %}
@@ -112,5 +112,4 @@
 
     </div> {# per frame div #}
 
-    {% endwith %}
 {% endfor %} {# frame #}

@@ -2,6 +2,8 @@ from collections import namedtuple
 import sentry_sdk
 import logging
 
+from pygments import RegexBudget
+
 from django.utils import timezone
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponseRedirect, HttpResponseNotAllowed, HttpResponse
@@ -29,7 +31,7 @@ from events.ua_stuff import get_contexts_enriched_with_ua
 
 from projects.models import Project, ProjectMembership, get_issue_accessible_project_ids
 from tags.search import search_issues, search_events, search_events_optimized
-from theme.templatetags.issues import timestamp_with_millis
+from theme.templatetags.issues import HIGHLIGHT_REGEX_STEPS, timestamp_with_millis
 
 from .models import (
     Issue, IssueQuerysetStateManager, IssueStateManager, TurningPoint, TurningPointKind,
@@ -473,6 +475,7 @@ def issue_event_stacktrace(request, issue, event_pk=None, digest_order=None, nav
     )
 
     return render(request, "issues/stacktrace.html", {
+        "highlight_budget": RegexBudget(HIGHLIGHT_REGEX_STEPS),
         "tab": "stacktrace",
         "this_view": "event_stacktrace",
         "project": issue.project,

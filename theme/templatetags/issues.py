@@ -1,7 +1,7 @@
 from datetime import datetime
 import re
 from django import template
-from pygments import highlight
+from pygments import RegexBudget, RegexBudgetExceeded, highlight, regex_budget
 from pygments.formatters import HtmlFormatter
 
 from django.utils.html import escape
@@ -15,6 +15,9 @@ from bugsink.utils import assert_
 from bugsink.pygments_extensions import guess_lexer_for_filename, lexer_for_platform
 
 register = template.Library()
+
+
+HIGHLIGHT_REGEX_STEPS = 3_000_000
 
 
 @register.simple_tag
@@ -77,7 +80,7 @@ def _core_pygments(code, filename=None, platform=None):
     return result
 
 
-def _pygmentize_lines(lines, filename=None, platform=None):
+def _pygmentize_lines(lines, filename=None, platform=None, budget=None):
     if lines == []:
         # special case; sending the empty string to pygments will result in one newline too many
         return []
@@ -89,7 +92,13 @@ def _pygmentize_lines(lines, filename=None, platform=None):
     lines = [" " if line == "" else line for line in [l.replace("\n", "") for l in lines]]
     code = "\n".join(lines)
 
-    resulting_code = _core_pygments(code, filename=filename, platform=platform)
+    if budget is None:
+        budget = RegexBudget(HIGHLIGHT_REGEX_STEPS)
+    try:
+        with regex_budget(budget):
+            resulting_code = _core_pygments(code, filename=filename, platform=platform)
+    except RegexBudgetExceeded:
+        return lines  # Django escapes these strings when it renders the frame.
     # [:-1] to remove the last empty line, a result of split()
     result = resulting_code.split('\n')[:-1]
     # no_bandit_expl: we just passed through _core_pygments constructs html by design; also see TestPygmentizeEscape
@@ -110,8 +119,8 @@ def d_get_l(d, key):
     return result
 
 
-@register.filter
-def pygmentize(value, platform):
+@register.simple_tag
+def pygmentize(value, platform, budget=None):
     filename = value.get('filename')
 
     if value.get('context_line') is None:
@@ -126,7 +135,7 @@ def pygmentize(value, platform):
 
     lengths = [len(d_get_l(value, 'pre_context')), 1, len(d_get_l(value, 'post_context'))]
 
-    lines = _pygmentize_lines(code_as_list, filename=filename, platform=platform)
+    lines = _pygmentize_lines(code_as_list, filename=filename, platform=platform, budget=budget)
 
     pre_context, context_lines, post_context = _split(lines, lengths)
 
