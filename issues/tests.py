@@ -21,6 +21,7 @@ from django.apps import apps
 from django.utils.html import escape
 
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.utils import get_model_topography
 from projects.models import Project, ProjectMembership
 from releases.models import create_release_if_needed
@@ -690,6 +691,19 @@ class ViewTests(TransactionTestCase):
     def test_issue_details(self):
         response = self.client.get(f"/issues/issue/{self.issue.id}/event/{self.event.id}/details/")
         self.assertContains(response, self.issue.title())
+
+    def test_issue_details_trace_link(self):
+        trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+        event = create_event(self.project, self.issue, event_data=create_event_data() | {
+            "contexts": {"trace": {"trace_id": trace_id, "span_id": "00f067aa0ba902b7"}}})
+        url = f"/issues/issue/{self.issue.id}/event/{event.id}/details/"
+
+        response = self.client.get(url)
+        self.assertNotContains(response, "View trace")
+
+        with override_bugsink_settings(TRACE_URL_TEMPLATE="https://jaeger.example.com/trace/{trace_id}"):
+            response = self.client.get(url)
+        self.assertContains(response, f'href="https://jaeger.example.com/trace/{trace_id}"')
 
     def test_issue_details_by_digest_order_with_tag_search(self):
         event = create_event(self.project, self.issue, project_digest_order=2)
