@@ -1712,6 +1712,40 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
         self.minidump_filename = os.path.join(
             os.getenv("SAMPLES_DIR", "../event-samples"), "minidumps", "linux_overflow.dmp")
 
+    @patch("ingest.views.digest.delay")
+    def test_direct_minidump_rejects_bad_signature(self, digest_delay):
+        with tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir):
+            response = self.client.post(
+                f"/api/{self.project.id}/minidump/",
+                data={"upload_file_minidump": io.BytesIO(b"MDM")},
+                headers={"X-Sentry-Auth": self.sentry_auth_header},
+            )
+
+            self.assertEqual(400, response.status_code)
+            self.assertEqual({"detail": "Invalid minidump signature"}, response.json())
+            digest_delay.assert_not_called()
+            self.assertEqual([], os.listdir(tempdir))
+
+    @patch("ingest.views.digest.delay")
+    def test_envelope_rejects_bad_minidump_signature_with_event(self, digest_delay):
+        envelope = (
+            b'{"event_id": "%s"}\n' % uuid.uuid4().hex.encode() +
+            b'{"type": "event"}\n{"message": "A crash"}\n' +
+            b'{"type": "attachment", "attachment_type": "event.minidump"}\nnot a minidump'
+        )
+        with tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir):
+            response = self.client.post(
+                f"/api/{self.project.id}/envelope/",
+                data=envelope,
+                content_type="application/json",
+                headers={"X-Sentry-Auth": self.sentry_auth_header},
+            )
+
+            self.assertEqual(400, response.status_code)
+            self.assertEqual({"message": "Invalid minidump signature"}, response.json())
+            digest_delay.assert_not_called()
+            self.assertEqual([], os.listdir(tempdir))
+
     @override_settings(VALIDATE_ON_DIGEST="strict", MAX_ATTACHMENT_SIZE=64 * 1024)
     def test_direct_minidump_endpoint_parses_without_transaction(self):
         def merge_without_transaction(*args):
@@ -1941,7 +1975,7 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
                 response = self.client.post(
                     f"/api/{self.project.id}/minidump/",
                     data={
-                        "upload_file_minidump": io.BytesIO(b"not a minidump"),
+                        "upload_file_minidump": io.BytesIO(b"MDMP"),
                         "sentry": json.dumps({"level": "not-a-level"}),
                     },
                     headers={"X-Sentry-Auth": self.sentry_auth_header},
