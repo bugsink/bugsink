@@ -18,6 +18,7 @@ register = template.Library()
 
 
 HIGHLIGHT_REGEX_STEPS = 3_000_000
+MAX_HIGHLIGHT_LINE_LENGTH = 2_000
 
 
 @register.simple_tag
@@ -90,7 +91,13 @@ def _pygmentize_lines(lines, filename=None, platform=None, budget=None):
     # integration w/ Django giving a TemplateSyntaxError (see assets/sentry-sdk-issues/django-templates.md).
     # we also add a space to the empty lines to make sure that they are not removed by the pygments formatter
     lines = [" " if line == "" else line for line in [l.replace("\n", "") for l in lines]]
-    code = "\n".join(lines)
+
+    skipped = {i for i, line in enumerate(lines) if len(line) > MAX_HIGHLIGHT_LINE_LENGTH}
+    if len(skipped) == len(lines):
+        return lines
+
+    # Keep a placeholder at each skipped line so the formatter's output still lines up with the source.
+    code = "\n".join(" " if i in skipped else line for i, line in enumerate(lines))
 
     if budget is None:
         budget = RegexBudget(HIGHLIGHT_REGEX_STEPS)
@@ -101,14 +108,13 @@ def _pygmentize_lines(lines, filename=None, platform=None, budget=None):
         return lines  # Django escapes these strings when it renders the frame.
     # [:-1] to remove the last empty line, a result of split()
     result = resulting_code.split('\n')[:-1]
-    # no_bandit_expl: we just passed through _core_pygments constructs html by design; also see TestPygmentizeEscape
-    result = [mark_safe(s) for s in result]  # nosec B703, B308
 
     if len(lines) != len(result):
         capture_stacktrace("Pygments line count mismatch, falling back to unformatted code")
-        result = lines  # no mark_safe here, template-formatting will deal with it (this is from the event data)
+        return lines
 
-    return result
+    # no_bandit_expl: only mark the formatter's HTML safe. Django escapes the original skipped lines.
+    return [lines[i] if i in skipped else mark_safe(html) for i, html in enumerate(result)]  # nosec B703, B308
 
 
 def d_get_l(d, key):

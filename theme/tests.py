@@ -185,6 +185,22 @@ class TestFormatVar(RegularTestCase):
 
 class TestPygmentizeEscapeMarkSafe(RegularTestCase):
 
+    def test_long_line_is_left_for_template_escaping(self):
+        at_limit = '#' + 'x' * 1999
+        over_limit = '<' + 'x' * 2000
+        result = pygmentize({
+            'filename': 'test.py',
+            'pre_context': [at_limit],
+            'context_line': over_limit,
+            'post_context': ['return True'],
+        }, platform='python')
+
+        self.assertIn(f'<span class="c1">{at_limit}</span>', result['pre_context'][0])
+        self.assertEqual(over_limit, result['context_line'])
+        self.assertNotIsInstance(result['context_line'], SafeString)
+        self.assertEqual('&lt;' + over_limit[1:], conditional_escape(result['context_line']))
+        self.assertIn('<span class="k">return</span>', result['post_context'][0])
+
     def test_exhausted_budget_returns_plain_text_for_template_escaping(self):
         source = '<script>my script</script>'
         result = pygmentize({
