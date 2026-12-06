@@ -1,6 +1,6 @@
-from pygments import highlight
-from pygments.lexers import get_lexer_by_name
-from pygments.formatters import HtmlFormatter
+from ferrigments import highlight
+from ferrigments.lexers import get_lexer_by_name
+from ferrigments.formatters import HtmlFormatter
 from bugsink.utils import assert_
 
 from django import template

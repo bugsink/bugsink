@@ -1,8 +1,8 @@
 from datetime import datetime
 import re
 from django import template
-from pygments import RegexBudget, RegexBudgetExceeded, highlight, regex_budget
-from pygments.formatters import HtmlFormatter
+from ferrigments import RegexBudget, RegexBudgetExceeded, highlight, regex_budget
+from ferrigments.formatters import HtmlFormatter
 
 from django.utils.html import escape
 from django.utils.safestring import SafeData, mark_safe

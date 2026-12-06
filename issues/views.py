@@ -2,7 +2,7 @@ from collections import namedtuple
 import sentry_sdk
 import logging
 
-from pygments import RegexBudget
+from ferrigments import RegexBudget
 
 from django.utils import timezone
 from django.shortcuts import render, get_object_or_404, redirect

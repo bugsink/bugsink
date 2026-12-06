@@ -2,7 +2,7 @@ from urllib.parse import unquote
 from unittest import TestCase as RegularTestCase
 from unittest.mock import patch
 
-from pygments import RegexBudget
+from ferrigments import RegexBudget
 
 from django.contrib.auth import get_user_model
 from django.utils.safestring import SafeString
