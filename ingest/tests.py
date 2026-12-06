@@ -6,6 +6,7 @@ import uuid
 import time
 import tempfile
 import gzip  # intentionally uses C-zlib to test compatibility with the Rust codec
+import struct
 import brotli_rs as brotli
 from hashlib import sha1
 
@@ -16,6 +17,7 @@ from unittest import TestCase as RegularTestCase
 from dateutil.relativedelta import relativedelta
 
 from django.test import tag
+from django.contrib.auth import get_user_model
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.test.client import RequestFactory, BOUNDARY, MULTIPART_CONTENT, encode_multipart
@@ -24,7 +26,7 @@ from django.db import connection
 
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from bugsink.transaction import immediate_atomic
-from projects.models import Project
+from projects.models import Project, ProjectMembership
 from events.factories import create_event_data, create_event
 from events.retention import evict_for_max_events
 from events.storage_registry import override_event_storages
@@ -1744,6 +1746,58 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
             self.assertEqual(400, response.status_code)
             self.assertEqual({"message": "Invalid minidump signature"}, response.json())
             digest_delay.assert_not_called()
+            self.assertEqual([], os.listdir(tempdir))
+
+    @override_settings(VALIDATE_ON_DIGEST="strict")
+    @patch("sentry.minidump.capture_or_log_exception")
+    def test_envelope_saves_event_when_minidump_cannot_be_processed(self, capture):
+        # A complete header with no streams. Symalot can read its module list but cannot unwind a thread.
+        minidump = struct.pack("<4sIIIIIQ", b"MDMP", 0xA793, 0, 32, 0, 0, 0)
+        envelope = (
+            b'{"event_id": "%s"}\n' % uuid.uuid4().hex.encode() +
+            b'{"type": "event"}\n{"exception": {"values": [{"type": "Crash", "value": "A crash"}]}, '
+            b'"errors": [{"type": "invalid_data"}]}\n' +
+            b'{"type": "attachment", "attachment_type": "event.minidump", "length": %d}\n' % len(minidump) +
+            minidump
+        )
+        with tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir):
+            response = self.client.post(
+                f"/api/{self.project.id}/envelope/",
+                data=envelope,
+                content_type="application/json",
+                headers={"X-Sentry-Auth": self.sentry_auth_header},
+            )
+
+            self.assertEqual(200, response.status_code, response.content)
+            self.assertEqual([], os.listdir(tempdir))
+
+        capture.assert_called_once()
+        event = Event.objects.get(event_id=response.json()["id"])
+        self.assertIn("A crash", event.title())
+        self.assertEqual(
+            [{"type": "invalid_data"}, {"type": "minidump_processing_failed"}], event.get_parsed_data()["errors"])
+
+        user = get_user_model().objects.create_user(username="minidump-reader")
+        ProjectMembership.objects.create(project=self.project, user=user, accepted=True)
+        self.client.force_login(user)
+        response = self.client.get(event.get_absolute_url() + "details/")
+        self.assertContains(response, "Event Processing Errors")
+        self.assertContains(response, "Could not process the minidump.")
+        self.assertLess(response.content.index(b"Event Processing Errors"), response.content.index(b"Key info"))
+        self.assertNotContains(self.client.get(event.get_absolute_url()), "Event Processing Errors")
+
+    def test_direct_minidump_discards_unparseable_dump(self):
+        with tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir):
+            with self.assertLogs("bugsink.ingest", level="WARNING") as logs:
+                response = self.client.post(
+                    f"/api/{self.project.id}/minidump/",
+                    data={"upload_file_minidump": io.BytesIO(b"MDMP")},
+                    headers={"X-Sentry-Auth": self.sentry_auth_header},
+                )
+
+            self.assertEqual(200, response.status_code, response.content)
+            self.assertIn("Could not process minidump", logs.output[0])
+            self.assertFalse(Event.objects.exists())
             self.assertEqual([], os.listdir(tempdir))
 
     @override_settings(VALIDATE_ON_DIGEST="strict", MAX_ATTACHMENT_SIZE=64 * 1024)

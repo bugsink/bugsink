@@ -7,9 +7,18 @@ from .native import (
 )
 
 
+class MinidumpProcessingError(ValueError):
+    pass
+
+
 def build_cfi_map_from_minidump_bytes(minidump_bytes, project, *, used_metadata_ids=None):
+    try:
+        modules = symalot.minidump_modules(minidump_bytes)
+    except ValueError as e:
+        raise MinidumpProcessingError(str(e)) from e
+
     module_ids_by_debug_id = defaultdict(set)
-    for module in symalot.minidump_modules(minidump_bytes):
+    for module in modules:
         if module.debug_id:
             debug_id = symalot.normalize_debug_id(module.debug_id)
             module_ids_by_debug_id[debug_id].add(module.debug_id)

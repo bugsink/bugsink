@@ -12,7 +12,8 @@ from bugsink.transaction import immediate_atomic, delay_on_commit
 from snappea.decorators import shared_task
 from phonehome.models import Installation
 from projects.models import Project
-from sentry.minidump import merge_minidump_event
+from files.minidump import MinidumpProcessingError
+from sentry.minidump import MINIDUMP_PROCESSING_ERROR, merge_minidump_event
 from issues.models import Issue, IssueStateManager, TurningPoint, TurningPointKind
 from issues.regressions import issue_is_regression
 from issues.utils import get_type_and_value_for_data, get_denormalized_fields_for_data
@@ -88,8 +89,21 @@ def digest(event_id, event_metadata):
         if minidump_bytes is not None:
             # we merge after validation: validation is about what's provided _externally_, not our own merging.
             # We parse before entering immediate_atomic so this work doesn't hold the database write lock.
-            # TODO error handling
-            used_metadata_ids = merge_minidump_event(event_data, minidump_bytes, project)
+            try:
+                used_metadata_ids = merge_minidump_event(event_data, minidump_bytes, project)
+            except MinidumpProcessingError as e:
+                if not event_metadata.get("minidump_has_event"):
+                    # not minidump_has_event, i.e. we have no event to save the processing error on.
+                    # We log the error and discard the synthetic event.
+                    logger.warning("Could not process minidump for project %s: %s", project.id, e)
+                    return
+
+                errors = event_data.get("errors")
+                if not isinstance(errors, list):
+                    errors = []
+                errors.append({"type": MINIDUMP_PROCESSING_ERROR})
+                event_data["errors"] = errors
+                used_metadata_ids = set()
         else:
             used_metadata_ids = symbolicate_apple_crash(event_data, project)
 

@@ -15,6 +15,7 @@ from django.conf import settings
 from django.utils.functional import cached_property
 
 from sentry.at_glitchtip_af9a700a8706.utils.safe import get_path
+from sentry.minidump import MINIDUMP_PROCESSING_ERROR
 from sentry_sdk_extensions import capture_or_log_exception
 
 from bugsink.decorators import project_membership_required, issue_membership_required, atomic_for_request_method
@@ -568,6 +569,11 @@ def issue_event_details(request, issue, event_pk=None, digest_order=None, nav=No
         return issue_event_404(request, issue, event_x_qs, "event-details", "event_details")
     parsed_data = event.get_parsed_data()
 
+    errors = parsed_data.get("errors")
+    minidump_processing_failed = isinstance(errors, list) and any(
+        isinstance(error, dict) and error.get("type") == MINIDUMP_PROCESSING_ERROR for error in errors
+    )
+
     key_info = [
         ("title", event.title()),
         ("transaction", issue.transaction),
@@ -663,6 +669,7 @@ def issue_event_details(request, issue, event_pk=None, digest_order=None, nav=No
         "parsed_data": parsed_data,
         "request_repr": _request_repr(parsed_data),
         "key_info": key_info,
+        "minidump_processing_failed": minidump_processing_failed,
         "logentry_info": logentry_info,
         "deployment_info": deployment_info,
         "contexts": contexts,

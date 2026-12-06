@@ -2,15 +2,28 @@
 # https://github.com/getsentry/sentry/blob/f0ac91f2ec6b45ad18e5eea6df72c5c72573e964/src/sentry/models/minidump.py#L53
 # with (as it stands) minor modifications.
 
+import logging
+
 import symalot
-from files.minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state
+
+from files.minidump import MinidumpProcessingError, build_cfi_map_from_minidump_bytes, event_threads_for_process_state
+from sentry_sdk_extensions import capture_or_log_exception
+
+
+MINIDUMP_PROCESSING_ERROR = "minidump_processing_failed"
+logger = logging.getLogger("bugsink.ingest")
 
 
 def merge_minidump_event(data, minidump_bytes, project):
     used_metadata_ids = set()
     frame_info_map = build_cfi_map_from_minidump_bytes(
         minidump_bytes, project, used_metadata_ids=used_metadata_ids)
-    process_state = symalot.process_minidump(minidump_bytes, cfi=frame_info_map)
+    try:
+        process_state = symalot.process_minidump(minidump_bytes, cfi=frame_info_map)
+    except ValueError as e:
+        # Symalot uses ValueError for unreadable dumps, invalid CFI and runtime setup failures.
+        capture_or_log_exception(e, logger)
+        raise MinidumpProcessingError(str(e)) from e
 
     data['level'] = 'fatal' if process_state.crashed else 'info'
 

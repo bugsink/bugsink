@@ -426,6 +426,7 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
         if event_count == 1:
             if minidump_count == 1:
                 event_metadata["has_minidump"] = True
+                event_metadata["minidump_has_event"] = True
             digest.delay(envelope_headers["event_id"], event_metadata)
 
         else:
