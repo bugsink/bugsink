@@ -27,6 +27,7 @@ DEFAULTS = {
     "BASE_URL": f"http://localhost:{_PORT}",  # no trailing slash
     "UPLOAD_BASE_URL": None,  # defaults to BASE_URL; override when upload clients need a different address
     "SITE_TITLE": "Bugsink",  # you can customize this as e.g. "My Bugsink" or "Bugsink for My Company"
+    "TRACE_URL_TEMPLATE": None,  # e.g. "https://jaeger.example.com/trace/{trace_id}"; links events to their trace
 
     # Users, teams, projects
     # if True, there is only one user, and all projects are owned by that user; this is somewhat implied by
