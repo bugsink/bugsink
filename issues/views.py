@@ -577,9 +577,10 @@ def issue_event_details(request, issue, event_pk=None, digest_order=None, nav=No
         ("event_id", event.event_id),
     ]
 
-    trace_url = get_trace_url(parsed_data, get_settings().TRACE_URL_TEMPLATE)
+    trace_id = get_path(parsed_data, "contexts", "trace", "trace_id")
+    trace_url = get_trace_url(trace_id, get_settings().TRACE_URL_TEMPLATE)
     if trace_url:
-        key_info.append(("trace", parsed_data["contexts"]["trace"]["trace_id"]))
+        key_info.append(("trace", trace_id))
 
     key_info += [
         ("bugsink_internal_id", event.id),

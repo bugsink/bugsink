@@ -5,7 +5,6 @@ import json
 import re
 import ecma426
 from issues.utils import get_values
-from sentry.at_glitchtip_af9a700a8706.utils.safe import get_path
 
 from bugsink.transaction import delay_on_commit
 from bugsink.utils import assert_
@@ -23,8 +22,7 @@ TO_DISPLAY = 1
 TRACE_ID_RE = re.compile(r"[0-9a-fA-F]{32}")
 
 
-def get_trace_url(event_data, url_template):
-    trace_id = get_path(event_data, "contexts", "trace", "trace_id")
+def get_trace_url(trace_id, url_template):
     if not url_template or not isinstance(trace_id, str) or not TRACE_ID_RE.fullmatch(trace_id):
         return None
 
