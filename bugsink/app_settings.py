@@ -164,6 +164,11 @@ def _sanitize(settings):
         "ALERTS_WEBHOOK_OUTBOUND_MODE must be one of: open, allowlist_only"
     )
 
+    assert_(
+        not settings["TRACE_URL_TEMPLATE"] or "{trace_id}" in settings["TRACE_URL_TEMPLATE"],
+        "TRACE_URL_TEMPLATE must contain {trace_id}"
+    )
+
 
 def get_settings():
     global _settings
