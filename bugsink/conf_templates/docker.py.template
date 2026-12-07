@@ -1,6 +1,14 @@
 import os
 
-from bugsink.conf_utils import deduce_allowed_hosts, eat_your_own_dogfood, deduce_script_name, int_or_none, parse_database_url
+from bugsink.conf_utils import (
+    apply_log_level,
+    deduce_allowed_hosts,
+    deduce_script_name,
+    eat_your_own_dogfood,
+    int_or_none,
+    parse_database_url,
+    parse_log_level,
+)
 
 from bugsink.settings.default import *  # noqa
 from bugsink.settings.default import DATABASES
@@ -108,6 +116,9 @@ if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" or os.getenv("
     # When neither EMAIL_USE_xxx is set, we default to EMAIL_USE_TLS=True (this matches port 587).
     EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
     EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", str(not EMAIL_USE_SSL)).lower() in ("true", "1", "yes")
+
+LOG_LEVEL = parse_log_level(os.getenv("LOG_LEVEL", "INFO"))
+apply_log_level(LOGGING, LOG_LEVEL)
 
 if os.getenv("EMAIL_LOGGING", "false").lower() in ("true", "1", "yes"):
     LOGGING['loggers']['bugsink.email']['level'] = "INFO"

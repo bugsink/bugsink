@@ -207,3 +207,32 @@ def fingerprint_before_send(event, hint):
         return fingerprint_log_record(event, hint['log_record'])
 
     return event
+
+
+VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+def parse_log_level(value):
+    """Validate and normalize a log level name for Django/Python logging and Gunicorn."""
+    level = (value or "INFO").strip().upper()
+    if level not in VALID_LOG_LEVELS:
+        raise ValueError(
+            f"Invalid LOG_LEVEL: {value!r}. Must be one of: {', '.join(VALID_LOG_LEVELS)}"
+        )
+    return level
+
+
+def apply_log_level(logging_config, level):
+    """Apply a log level across Bugsink, Snappea, and Django loggers and their handlers."""
+    level = parse_log_level(level)
+
+    for handler_name in ("console", "snappea"):
+        if handler_name in logging_config.get("handlers", {}):
+            logging_config["handlers"][handler_name]["level"] = level
+
+    for logger_name in ("bugsink", "snappea", "django"):
+        if logger_name in logging_config.get("loggers", {}):
+            logging_config["loggers"][logger_name]["level"] = level
+
+    if level in ("ERROR", "CRITICAL") and "bugsink.email" in logging_config.get("loggers", {}):
+        logging_config["loggers"]["bugsink.email"]["level"] = level
