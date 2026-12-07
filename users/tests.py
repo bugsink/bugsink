@@ -518,3 +518,50 @@ class EmailChangeTokensTestCase(TransactionTestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_active)
         self.assertFalse(user.has_usable_password())
+
+
+@override_django_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class CreateSuperuserCommandTestCase(TransactionTestCase):
+    def test_interactive_prompts_only_for_email_and_sets_username_to_email(self):
+        prompts = []
+
+        def fake_input(prompt=""):
+            prompts.append(prompt)
+            return ["", "not-an-email", "admin@example.com"][len(prompts) - 1]
+
+        stdin = StringIO()
+        stdin.isatty = lambda: True
+        stdout = StringIO()
+        stderr = StringIO()
+
+        with (
+            patch("builtins.input", side_effect=fake_input),
+            patch("getpass.getpass", side_effect=["S3cureSuperPass!", "S3cureSuperPass!"]),
+            immediate_atomic(),
+        ):
+            call_command("createsuperuser", interactive=True, stdin=stdin, stdout=stdout, stderr=stderr)
+
+        self.assertEqual(prompts, ["Email: ", "Email: ", "Email: "])
+        user = User.objects.get(username="admin@example.com")
+        self.assertEqual(user.email, "admin@example.com")
+        self.assertTrue(user.is_superuser)
+        self.assertIn("Email cannot be blank.", stderr.getvalue())
+        self.assertIn("Enter a valid email address.", stderr.getvalue())
+
+    def test_noninteractive_with_email_only_sets_username_to_email(self):
+        stdout = StringIO()
+        with patch.dict("os.environ", {"DJANGO_SUPERUSER_PASSWORD": "S3cureSuperPass!"}), immediate_atomic():
+            call_command("createsuperuser", interactive=False, email="only-email@example.com", stdout=stdout)
+
+        user = User.objects.get(username="only-email@example.com")
+        self.assertEqual(user.email, "only-email@example.com")
+        self.assertTrue(user.is_superuser)
+
+    def test_noninteractive_with_username_only_sets_email_to_username(self):
+        stdout = StringIO()
+        with patch.dict("os.environ", {"DJANGO_SUPERUSER_PASSWORD": "S3cureSuperPass!"}), immediate_atomic():
+            call_command("createsuperuser", interactive=False, username="only-username@example.com", stdout=stdout)
+
+        user = User.objects.get(username="only-username@example.com")
+        self.assertEqual(user.email, "only-username@example.com")
+        self.assertTrue(user.is_superuser)

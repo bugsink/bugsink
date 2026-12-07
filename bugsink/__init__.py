@@ -1,3 +1,6 @@
+import os
+import sys
+
 from django.db.backends.signals import connection_created
 from django.contrib.auth.management.commands.createsuperuser import Command as CreateSuperUserCommand
 
@@ -27,16 +30,51 @@ def set_pragmas(sender, connection, **kwargs):
 connection_created.connect(set_pragmas)
 
 
-# Monkey-patch the createsuperuser command with more clear instructions
-def _get_input_message(self, field, default=None):
-    # I don't think I want to commit to the below yet, leaving it here for now
-    # if field.verbose_name == 'Username':
-    #     return "Username (use your email address):"
+# Bugsink uses email as username (see users/forms.py); prompt only for email in createsuperuser
+# and use it for both username and email so they cannot diverge.
+def _createsuperuser_handle(self, *args, **options):
+    username_field_name = self.UserModel.USERNAME_FIELD
+    if options["interactive"]:
+        if not (hasattr(self.stdin, "isatty") and not self.stdin.isatty()):
+            database = options["database"]
+            email_field = self.UserModel._meta.get_field("email")
+            email = options.get("email")
+            username = options.get(username_field_name)
 
-    if field.verbose_name == 'email address':
-        return "Email (alerts/password-reset): "
-    return unpatched_get_input_message(self, field, default)
+            if email is None and username is not None:
+                email = username
+            if email is None:
+                try:
+                    while email is None:
+                        email = self.get_input_data(email_field, "Email: ")
+                        if email == "":
+                            self.stderr.write("Error: Email cannot be blank.")
+                            email = None
+                            continue
+                        if email:
+                            error_msg = self._validate_username(email, "email", database)
+                            if error_msg:
+                                self.stderr.write(error_msg)
+                                email = None
+                except KeyboardInterrupt:
+                    self.stderr.write("\nOperation cancelled.")
+                    sys.exit(1)
+
+            options["email"] = email
+            if username is None:
+                options[username_field_name] = email
+    else:
+        email = options.get("email") or os.environ.get("DJANGO_SUPERUSER_EMAIL")
+        username = options.get(username_field_name) or os.environ.get(
+            "DJANGO_SUPERUSER_" + username_field_name.upper()
+        )
+        if email and not username:
+            options[username_field_name] = email
+        elif username and not email:
+            options["email"] = username
+
+    return unpatched_createsuperuser_handle(self, *args, **options)
 
 
-unpatched_get_input_message = CreateSuperUserCommand._get_input_message
-CreateSuperUserCommand._get_input_message = _get_input_message
+unpatched_createsuperuser_handle = CreateSuperUserCommand.handle
+CreateSuperUserCommand.handle = _createsuperuser_handle
