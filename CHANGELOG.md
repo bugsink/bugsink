@@ -4,6 +4,14 @@
 
 * Remove `FEATURE_MINIDUMPS`. Minidump ingestion, native debug-file uploads, and Cocoa symbolication are always enabled.
 
+## 2.7.2
+
+### Security
+
+Update Django in the Docker image to 5.2.20. Django 5.2.19 is affected by CVE-2026-132092, a potential SQL injection.
+We found no path that triggers it in Bugsink. See the
+[Django security advisory](https://www.djangoproject.com/weblog/2026/dec/02/security-releases/#cve-2026-132092-potential-sql-injection-in-range-and-in-lookups).
+
 ## 2.7.1 (26 November 2026)
 
 ### Security
