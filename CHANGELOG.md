@@ -1,16 +1,46 @@
 # Changes
 
-## Unreleased
-
-* Remove `FEATURE_MINIDUMPS`. Minidump ingestion, native debug-file uploads, and Cocoa symbolication are always enabled.
-
-## 2.7.2
+## 2.7.2 (7 December 2026)
 
 ### Security
+
+Fix cross-site scripting in stack trace highlighting. Bugsink highlights source lines supplied in error events when it
+renders a stack trace. In affected versions, the highlighter can produce HTML that allows JavaScript to run when a
+Bugsink user views the affected stack trace.
+See [the security advisory](https://github.com/bugsink/bugsink/security/advisories/GHSA-w4rc-5wc8-89r8).
 
 Update Django in the Docker image to 5.2.20. Django 5.2.19 is affected by CVE-2026-132092, a potential SQL injection.
 We found no path that triggers it in Bugsink. See the
 [Django security advisory](https://www.djangoproject.com/weblog/2026/dec/02/security-releases/#cve-2026-132092-potential-sql-injection-in-range-and-in-lookups).
+
+### Backwards incompatible changes
+
+* Remove `FEATURE_MINIDUMPS`. Minidump ingestion, native debug-file uploads, and Cocoa symbolication are always enabled.
+  See #646.
+* Remove the Django admin and its `USE_ADMIN` setting. See #131.
+* Remove the old `convert_mariadb_uuids`, `fix_project_digest_order`, and `init_tags` upgrade commands. See #621.
+
+### Native crash reports
+
+Bugsink now uses uploaded dSYMs to add function names and source locations to Cocoa stack traces. See #644.
+
+Windows minidumps and PDB uploads now support debug IDs that include a PDB age. Linux minidump processing can now
+use uploaded ELF executables and libraries alongside separate debug files. See #597 and #560.
+
+### Smaller fixes
+
+* Use Ferrigments for stack trace highlighting. To keep stack traces responsive, render long lines and source that
+  exceeds the highlighting budget as plain text. See #542 and #648.
+* Set `UPLOAD_BASE_URL` to advertise a separate address for source-map and debug-file uploads. See #612.
+* Set a repository URL in project settings so CLI tools can match a local Git remote to a Bugsink project. See #631.
+* Fix slow upgrades on MySQL when migrating legacy source maps and debug files without a project. See #626.
+* Fix release sorting when events contain long semantic versions. See #624.
+* Renew retention when an existing debug file is registered for another project. See #638.
+* Reject chunk upload requests containing more than one chunk, matching the advertised limit. See #642.
+* Limit searches to 100 distinct tag filters and issue tag overviews to 100 keys. See #642.
+* Prevent concurrent messaging-service updates from restoring stale settings or delivery status. See #638.
+* Keep invitation links usable when they sign out a user on a different account. See #625.
+* Update the Python, Go, and JavaScript SDK setup examples. See #632 and #637.
 
 ## 2.7.1 (26 November 2026)
 
