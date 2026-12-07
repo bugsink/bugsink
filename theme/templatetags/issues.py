@@ -1,8 +1,8 @@
 from datetime import datetime
 import re
 from django import template
-from pygments import highlight
-from pygments.formatters import HtmlFormatter
+from ferrigments import RegexBudget, RegexBudgetExceeded, highlight, regex_budget
+from ferrigments.formatters import HtmlFormatter
 
 from django.utils.html import escape
 from django.utils.safestring import SafeData, mark_safe
@@ -15,6 +15,10 @@ from bugsink.utils import assert_
 from bugsink.pygments_extensions import guess_lexer_for_filename, lexer_for_platform
 
 register = template.Library()
+
+
+HIGHLIGHT_REGEX_STEPS = 3_000_000
+MAX_HIGHLIGHT_LINE_LENGTH = 2_000
 
 
 @register.simple_tag
@@ -77,7 +81,7 @@ def _core_pygments(code, filename=None, platform=None):
     return result
 
 
-def _pygmentize_lines(lines, filename=None, platform=None):
+def _pygmentize_lines(lines, filename=None, platform=None, budget=None):
     if lines == []:
         # special case; sending the empty string to pygments will result in one newline too many
         return []
@@ -87,19 +91,30 @@ def _pygmentize_lines(lines, filename=None, platform=None):
     # integration w/ Django giving a TemplateSyntaxError (see assets/sentry-sdk-issues/django-templates.md).
     # we also add a space to the empty lines to make sure that they are not removed by the pygments formatter
     lines = [" " if line == "" else line for line in [l.replace("\n", "") for l in lines]]
-    code = "\n".join(lines)
 
-    resulting_code = _core_pygments(code, filename=filename, platform=platform)
+    skipped = {i for i, line in enumerate(lines) if len(line) > MAX_HIGHLIGHT_LINE_LENGTH}
+    if len(skipped) == len(lines):
+        return lines
+
+    # Keep a placeholder at each skipped line so the formatter's output still lines up with the source.
+    code = "\n".join(" " if i in skipped else line for i, line in enumerate(lines))
+
+    if budget is None:
+        budget = RegexBudget(HIGHLIGHT_REGEX_STEPS)
+    try:
+        with regex_budget(budget):
+            resulting_code = _core_pygments(code, filename=filename, platform=platform)
+    except RegexBudgetExceeded:
+        return lines  # Django escapes these strings when it renders the frame.
     # [:-1] to remove the last empty line, a result of split()
     result = resulting_code.split('\n')[:-1]
-    # no_bandit_expl: we just passed through _core_pygments constructs html by design; also see TestPygmentizeEscape
-    result = [mark_safe(s) for s in result]  # nosec B703, B308
 
     if len(lines) != len(result):
         capture_stacktrace("Pygments line count mismatch, falling back to unformatted code")
-        result = lines  # no mark_safe here, template-formatting will deal with it (this is from the event data)
+        return lines
 
-    return result
+    # no_bandit_expl: only mark the formatter's HTML safe. Django escapes the original skipped lines.
+    return [lines[i] if i in skipped else mark_safe(html) for i, html in enumerate(result)]  # nosec B703, B308
 
 
 def d_get_l(d, key):
@@ -110,8 +125,8 @@ def d_get_l(d, key):
     return result
 
 
-@register.filter
-def pygmentize(value, platform):
+@register.simple_tag
+def pygmentize(value, platform, budget=None):
     filename = value.get('filename')
 
     if value.get('context_line') is None:
@@ -126,7 +141,7 @@ def pygmentize(value, platform):
 
     lengths = [len(d_get_l(value, 'pre_context')), 1, len(d_get_l(value, 'post_context'))]
 
-    lines = _pygmentize_lines(code_as_list, filename=filename, platform=platform)
+    lines = _pygmentize_lines(code_as_list, filename=filename, platform=platform, budget=budget)
 
     pre_context, context_lines, post_context = _split(lines, lengths)
 

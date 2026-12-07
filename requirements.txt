@@ -5,7 +5,7 @@ sentry-sdk==3.*
 django-tailwind==4.2.*
 jsonschema==4.26.*
 semver==3.2.*
-pygments==2.21.*
+ferrigments==2.21.0.post3
 inotify_simple==2.0.*
 python-dateutil==4.0.*
 brotli-rs==9.1.*

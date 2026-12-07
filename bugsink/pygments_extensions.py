@@ -8,11 +8,11 @@ Still, I think it's what we have in the Python world, so I'm just extending arou
 
 """
 from collections import defaultdict
-from pygments.lexers import _iter_lexerclasses, _fn_matches, HtmlLexer, HtmlDjangoLexer
+from ferrigments.lexers import _iter_lexerclasses, _fn_matches, HtmlLexer, HtmlDjangoLexer
 
 from os.path import basename
 
-from pygments.lexers import (
+from ferrigments.lexers import (
     ActionScript3Lexer, CLexer, ColdfusionHtmlLexer, CSharpLexer, HaskellLexer, GoLexer, GroovyLexer, JavaLexer,
     JavascriptLexer, ObjectiveCLexer, PerlLexer, PhpLexer, PythonLexer, RubyLexer, TextLexer, XmlPhpLexer,
     PowerShellLexer, CrystalLexer
