@@ -6,13 +6,13 @@ from datetime import datetime, timezone
 from django.core.exceptions import ValidationError
 from django.db.models import Max
 from django.utils import timezone as django_timezone
+from symalot import InvalidMinidumpError
 
 from bugsink.app_settings import get_settings
 from bugsink.transaction import immediate_atomic, delay_on_commit
 from snappea.decorators import shared_task
 from phonehome.models import Installation
 from projects.models import Project
-from files.minidump import MinidumpProcessingError
 from sentry.minidump import MINIDUMP_PROCESSING_ERROR, merge_minidump_event
 from issues.models import Issue, IssueStateManager, TurningPoint, TurningPointKind
 from issues.regressions import issue_is_regression
@@ -91,7 +91,7 @@ def digest(event_id, event_metadata):
             # We parse before entering immediate_atomic so this work doesn't hold the database write lock.
             try:
                 used_metadata_ids = merge_minidump_event(event_data, minidump_bytes, project)
-            except MinidumpProcessingError as e:
+            except InvalidMinidumpError as e:
                 if not event_metadata.get("minidump_has_event"):
                     # not minidump_has_event, i.e. we have no event to save the processing error on.
                     # We log the error and discard the synthetic event.

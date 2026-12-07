@@ -1749,8 +1749,7 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
             self.assertEqual([], os.listdir(tempdir))
 
     @override_settings(VALIDATE_ON_DIGEST="strict")
-    @patch("sentry.minidump.capture_or_log_exception")
-    def test_envelope_saves_event_when_minidump_cannot_be_processed(self, capture):
+    def test_envelope_saves_event_when_minidump_cannot_be_processed(self):
         # A complete header with no streams. Symalot can read its module list but cannot unwind a thread.
         minidump = struct.pack("<4sIIIIIQ", b"MDMP", 0xA793, 0, 32, 0, 0, 0)
         envelope = (
@@ -1771,7 +1770,6 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
             self.assertEqual(200, response.status_code, response.content)
             self.assertEqual([], os.listdir(tempdir))
 
-        capture.assert_called_once()
         event = Event.objects.get(event_id=response.json()["id"])
         self.assertIn("A crash", event.title())
         self.assertEqual(
@@ -1797,6 +1795,27 @@ class MinidumpIngestRegressionTestCase(TransactionTestCase):
 
             self.assertEqual(200, response.status_code, response.content)
             self.assertIn("Could not process minidump", logs.output[0])
+            self.assertFalse(Event.objects.exists())
+            self.assertEqual([], os.listdir(tempdir))
+
+    @patch("sentry.minidump.symalot.process_minidump", side_effect=symalot.SymbolError("Invalid CFI"))
+    def test_envelope_propagates_invalid_cfi(self, _process):
+        minidump = struct.pack("<4sIIIIIQ", b"MDMP", 0xA793, 0, 32, 0, 0, 0)
+        envelope = (
+            b'{"event_id": "%s"}\n' % uuid.uuid4().hex.encode() +
+            b'{"type": "event"}\n{"message": "A crash"}\n' +
+            b'{"type": "attachment", "attachment_type": "event.minidump", "length": %d}\n' % len(minidump) +
+            minidump
+        )
+        with tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir):
+            with self.assertRaises(symalot.SymbolError):
+                self.client.post(
+                    f"/api/{self.project.id}/envelope/",
+                    data=envelope,
+                    content_type="application/json",
+                    headers={"X-Sentry-Auth": self.sentry_auth_header},
+                )
+
             self.assertFalse(Event.objects.exists())
             self.assertEqual([], os.listdir(tempdir))
 
