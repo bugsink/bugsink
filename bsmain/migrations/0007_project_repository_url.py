@@ -7,6 +7,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("bsmain", "0006_c_squashed_main"),
+        ("bsmain", "0005_populate_legacy_auth_tokens"),
     ]
 
     operations = [
