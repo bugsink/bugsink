@@ -96,6 +96,9 @@ BUGSINK = {
     # you can customize this as e.g. "My Bugsink" or "Bugsink for My Company"
     "SITE_TITLE": "Bugsink",
 
+    # Link events to their trace in Jaeger, Tempo or similar
+    # "TRACE_URL_TEMPLATE": "https://jaeger.example.com/trace/{trace_id}",
+
     # Settings for Users, Teams and Projects
     "SINGLE_USER": False,
 

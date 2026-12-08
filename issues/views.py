@@ -23,6 +23,7 @@ from bugsink.decorators import project_membership_required, issue_membership_req
 from bugsink.transaction import durable_atomic
 from bugsink.timed_sqlite_backend.base import different_runtime_limit
 from bugsink.utils import assert_
+from bugsink.app_settings import get_settings
 from phonehome.utils import phone_home
 
 from events.models import Event
@@ -44,6 +45,7 @@ from events.utils import (
     get_sourcemap_images,
     get_stacktrace_entries,
     get_thread_stacktrace_entries,
+    get_trace_url,
 )
 from .markdown_issue import render_issue_md
 from .grouping_mechanisms import GROUPING_MECHANISMS, MECHANISM_INDEPENDENT_GROUPING
@@ -576,6 +578,14 @@ def issue_event_details(request, issue, event_pk=None, digest_order=None, nav=No
         ("transaction", issue.transaction),
         # transaction_info.source avoid information overload; sentry doesn't bother showing this in the UI either
         ("event_id", event.event_id),
+    ]
+
+    trace_id = get_path(parsed_data, "contexts", "trace", "trace_id")
+    trace_url = get_trace_url(trace_id, get_settings().TRACE_URL_TEMPLATE)
+    if trace_url:
+        key_info.append(("trace", trace_id))
+
+    key_info += [
         ("bugsink_internal_id", event.id),
     ]
 
@@ -666,6 +676,7 @@ def issue_event_details(request, issue, event_pk=None, digest_order=None, nav=No
         "parsed_data": parsed_data,
         "request_repr": _request_repr(parsed_data),
         "key_info": key_info,
+        "trace_url": trace_url,
         "logentry_info": logentry_info,
         "deployment_info": deployment_info,
         "contexts": contexts,

@@ -135,6 +135,9 @@ BUGSINK = {
     # you can customize this as e.g. "My Bugsink" or "Bugsink for My Company"
     "SITE_TITLE": os.getenv("SITE_TITLE", "Bugsink"),
 
+    # Link events to their trace in Jaeger, Tempo or similar, e.g. "https://jaeger.example.com/trace/{trace_id}"
+    "TRACE_URL_TEMPLATE": os.getenv("TRACE_URL_TEMPLATE"),
+
     # Settings for Users, Teams and Projects
     "SINGLE_USER": os.getenv("SINGLE_USER", "False").lower() in ("true", "1", "yes"),
 

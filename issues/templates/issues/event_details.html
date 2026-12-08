@@ -29,7 +29,7 @@
     {% for key, value in key_info %}
         <div class="flex flex-wrap {% if forloop.first %}border-slate-300 dark:border-slate-600 border-t-2{% endif %}">
             <div class="w-1/4 break-words {% if not forloop.last %}border-b-2 border-dotted border-slate-300 dark:border-slate-600{% endif %}">{{ key }}</div>
-            <div class="w-3/4 break-words {% if not forloop.last %} border-b-2 border-dotted border-slate-300 dark:border-slate-600{% endif %} font-mono">{{ value|linebreaks }}</div>
+            <div class="w-3/4 break-words {% if not forloop.last %} border-b-2 border-dotted border-slate-300 dark:border-slate-600{% endif %} font-mono">{% if key == "trace" %}<p><a href="{{ trace_url }}" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-500 dark:hover:text-cyan-300" title="View trace">{{ value }}</a></p>{% else %}{{ value|linebreaks }}{% endif %}</div>
         </div>
     {% endfor %}
 </div>
