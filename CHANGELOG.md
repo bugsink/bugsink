@@ -1,6 +1,15 @@
 # Changes
 
+## 2.7.3 (8 December 2026)
+
+* Fix a migration conflict when upgrading directly from 2.6.3 or older. See #656.
+
 ## 2.7.2 (7 December 2026)
+
+### Upgrading from 2.6.3 or older
+
+Direct upgrades to 2.7.2 fail with a migration conflict. Upgrade to 2.7.1 and run `bugsink-manage migrate` before
+installing 2.7.2, or upgrade to 2.7.3. See #656.
 
 ### Security
 
