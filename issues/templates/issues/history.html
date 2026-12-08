@@ -90,8 +90,8 @@
             {% if turningpoint.parsed_metadata or turningpoint.triggering_event_id or turningpoint.comment or turningpoint.user_id == request.user.id %}  {# the last clause means: editable, hence space must be reserved #}
             <div class="border-t-2 pl-4 pr-4 pb-4 border-slate-300 dark:border-slate-600">{# 'body' part of the balloon (separated by a line) #}
                     <div class="mt-4">
-                        <div class="js-comment-plain">
-                        {{ turningpoint.comment|linebreaksbr }}
+                        <div class="js-comment-plain [&_a]:text-cyan-500 dark:[&_a]:text-cyan-300 [&_a]:font-bold">
+                        {{ turningpoint.comment|urlize|linebreaksbr }}
                         </div>
 
                         {% if turningpoint.user_id == request.user.id %}
