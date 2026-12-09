@@ -49,6 +49,8 @@ from compat.dsn import get_header_value
 from bsmain.models import AuthToken
 from bsmain.management.commands.send_json import Command as SendJsonCommand
 from phonehome.models import Installation
+from snappea.models import Task, queue_is_full
+from snappea.settings import get_settings as get_snappea_settings
 from files.models import File, FileMetadata
 from sentry.minidump import merge_minidump_event
 
@@ -85,6 +87,39 @@ def _digest_params(event_data, project, request, now=None):
 def _readlines(filename):
     with open(filename) as f:
         return f.readlines()
+
+
+class IngestQueueLimitTestCase(TransactionTestCase):
+    databases = {"default", "snappea"}
+
+    def test_ingestion_stops_at_queue_limit(self):
+        project = Project.objects.create(name="test")
+
+        def post(endpoint, data, content_type):
+            return self.client.post(f"/api/{project.pk}/{endpoint}/?sentry_key={project.sentry_key.hex}",
+                                    data=data, content_type=content_type)
+
+        with (tempfile.TemporaryDirectory() as tempdir, override_settings(INGEST_STORE_BASE_DIR=tempdir),
+              patch.dict(get_snappea_settings(), QUEUE_SIZE=1, TASK_ALWAYS_EAGER=False, WAKEUP_CALLS_DIR=tempdir)):
+            self.assertEqual(post("store", b"{}", "application/json").status_code, 200)
+            files = os.listdir(tempdir)
+            for endpoint, body, content_type in [
+                    ("store", b"{}", "application/json"), ("envelope", b"{}\n", "application/x-sentry-envelope"),
+                    ("security", b'{"csp-report": {}}', "application/csp-report"), ("minidump", {}, MULTIPART_CONTENT)]:
+                with self.subTest(endpoint=endpoint):
+                    self.assertEqual(post(endpoint, body, content_type).status_code, 429)
+            self.assertCountEqual(files, os.listdir(tempdir))
+            self.assertEqual(Task.objects.count(), 1)
+
+    def test_queue_limit_with_gaps(self):
+        Task.objects.create(id=20, task_name="first")
+        Task.objects.create(id=22, task_name="last")
+        with patch.dict(get_snappea_settings(), QUEUE_SIZE=3, TASK_ALWAYS_EAGER=False):
+            self.assertTrue(queue_is_full())
+            Task.objects.filter(id=20).delete()
+            self.assertFalse(queue_is_full())
+        with patch.dict(get_snappea_settings(), QUEUE_SIZE=1, TASK_ALWAYS_EAGER=True):
+            self.assertFalse(queue_is_full())
 
 
 class IngestViewTestCase(TransactionTestCase):

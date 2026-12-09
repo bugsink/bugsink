@@ -27,6 +27,7 @@ from bugsink.utils import set_path
 from compat.timestamp import format_timestamp
 from bsmain.utils import b108_makedirs
 from phonehome.models import Installation
+from snappea.models import queue_is_full
 
 from sentry_sdk_extensions import capture_or_log_exception
 
@@ -234,7 +235,7 @@ class IngestEventAPIView(BaseIngestAPIView):
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         project = self.get_project_for_request(project_pk, request)
-        if is_quota_still_exceeded(project, ingested_at):
+        if is_quota_still_exceeded(project, ingested_at) or queue_is_full():
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         event_data_bytes = MaxDataReader(
@@ -337,7 +338,7 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
         else:
             project = self.get_project_for_request(project_pk, request)
 
-        if is_quota_still_exceeded(project, ingested_at):
+        if is_quota_still_exceeded(project, ingested_at) or queue_is_full():
             # Sentry has x-sentry-rate-limits, but for now 429 is just fine. Client-side this is implemented as a 60s
             # backoff.
             #
@@ -486,7 +487,7 @@ class IngestSecurityAPIView(BaseIngestAPIView):
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         project = self.get_project_for_request(project_pk, request)
-        if is_quota_still_exceeded(project, ingested_at):
+        if is_quota_still_exceeded(project, ingested_at) or queue_is_full():
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         # CSP reports are small by spec; the cap is a defense against abuse, not a real-world ceiling. Oversized bodies
@@ -593,7 +594,7 @@ class MinidumpAPIView(BaseIngestAPIView):
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         project = self.get_project_for_request(project_pk, request)
-        if is_quota_still_exceeded(project, ingested_at):
+        if is_quota_still_exceeded(project, ingested_at) or queue_is_full():
             return HttpResponse(status=HTTP_429_TOO_MANY_REQUESTS)
 
         try:

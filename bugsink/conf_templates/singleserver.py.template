@@ -48,6 +48,7 @@ TIME_ZONE = 'UTC'  # alternatively, e.g. 'Europe/Amsterdam'
 SNAPPEA = {
     "TASK_ALWAYS_EAGER": False,
     "NUM_WORKERS": 4,
+    # "QUEUE_SIZE": 1000,  # Stop accepting events at this many queued tasks.
 
     "PID_FILE": None,
     # alternatively (if you don't trust systemd to get at most one snappea foreman running; or if you don't use systemd
