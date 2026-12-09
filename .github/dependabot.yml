@@ -31,10 +31,11 @@ updates:
       versions:
       - ">=6.0"
 
-    # 4.2.0 is the last version to support Python 3.10, which Bugsink supports
+    # From 4.4, django-tailwind requires pytailwindcss to download and run the standalone
+    # Tailwind binary. Bugsink uses npm to build its CSS.
     - dependency-name: "django-tailwind"
       versions:
-      - ">4.2.0"
+      - ">4.3.1"
 
 # Turn off all pull requests for npm dependencies; we only use npm as a development-side
 # dependency (for tailwind, the results of which we simply commit into the repo).

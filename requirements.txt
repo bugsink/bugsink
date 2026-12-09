@@ -2,7 +2,7 @@ gunicorn==27.0.*
 Django==5.2.*
 verbose_csrf_middleware==5.2.*
 sentry-sdk==3.*
-django-tailwind==4.2.*
+django-tailwind==4.3.1
 jsonschema==4.26.*
 semver==3.2.*
 ferrigments==2.21.0.post3
