@@ -174,7 +174,7 @@ ruff check .
 Bugsink uses tailwind for styling, and [django-tailwind](https://github.com/timonweb/django-tailwind/)
 to "do tailwind stuff from the Django world".
 
-Make sure npm (20+) is installed, then run the following to install tailwind and its dependencies:
+Install Node.js 22.12 or newer and npm, then run the following to install Tailwind and its dependencies:
 
 ```
 python manage.py tailwind install
