@@ -3,7 +3,11 @@
 # with (as it stands) minor modifications.
 
 import symalot
+
 from files.minidump import build_cfi_map_from_minidump_bytes, event_threads_for_process_state
+
+
+MINIDUMP_PROCESSING_ERROR = "minidump_processing_failed"
 
 
 def merge_minidump_event(data, minidump_bytes, project):

@@ -42,6 +42,7 @@ HTTP_429_TOO_MANY_REQUESTS = 429
 HTTP_400_BAD_REQUEST = 400
 HTTP_413_CONTENT_TOO_LARGE = 413
 HTTP_501_NOT_IMPLEMENTED = 501
+MINIDUMP_SIGNATURES = (b"MDMP", b"PMDM")
 
 logger = logging.getLogger("bugsink.ingest")
 performance_logger = logging.getLogger("bugsink.performance.ingest")
@@ -395,6 +396,11 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
                 logger.info("skipping non-supported attachment type: %s", item_headers.get("attachment_type"))
                 continue
 
+            if type_ == "attachment":
+                with open(get_filename_for_event_id(ingestion_id, filetype="minidump"), "rb") as f:
+                    if f.read(4) not in MINIDUMP_SIGNATURES:
+                        raise ParseError("Invalid minidump signature")
+
             performance_logger.info("ingested %s with %s bytes", type_, output_stream.bytes_written)
             items_by_type[type_].append(output_stream)
 
@@ -421,6 +427,7 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
         if event_count == 1:
             if minidump_count == 1:
                 event_metadata["has_minidump"] = True
+                event_metadata["minidump_has_event"] = True
             digest.delay(envelope_headers["event_id"], event_metadata)
 
         else:
@@ -429,8 +436,6 @@ class IngestEnvelopeAPIView(BaseIngestAPIView):
             with open(get_filename_for_event_id(ingestion_id, filetype="minidump"), 'rb') as f:
                 minidump_bytes = f.read()
 
-            # TODO: error handling
-            # NOTE "The file should start with the MDMP magic bytes." is not checked yet.
             self.process_minidump(ingested_at, ingestion_id, minidump_bytes, project, request)
 
         return JsonResponse({"id": envelope_headers["event_id"]})
@@ -602,6 +607,9 @@ class MinidumpAPIView(BaseIngestAPIView):
                 return JsonResponse({"detail": "upload_file_minidump not found"}, status=HTTP_400_BAD_REQUEST)
 
             minidump_bytes = request.FILES["upload_file_minidump"].read()
+            if minidump_bytes[:4] not in MINIDUMP_SIGNATURES:
+                return JsonResponse({"detail": "Invalid minidump signature"}, status=HTTP_400_BAD_REQUEST)
+
             event_id = self.process_minidump(ingested_at, uuid.uuid4().hex, minidump_bytes, project, request)
 
             return JsonResponse({"id": event_id})

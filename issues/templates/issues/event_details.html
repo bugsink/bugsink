@@ -3,8 +3,16 @@
 {% load stricter_templates %}
 {% load humanize %}
 {% load tag_search %}
+{% load i18n %}
 
 {% block tab_content %}
+
+{% if minidump_processing_failed %}
+    <section class="mb-4 p-4 bg-slate-100 dark:bg-slate-800 rounded-md">
+        <h2 class="font-bold">{% translate "Event Processing Errors" %}</h2>
+        <p>{% translate "Could not process the minidump." %}</p>
+    </section>
+{% endif %}
 
 <div class="flex">
     <div class="overflow-hidden">
