@@ -51,8 +51,7 @@ elif os.getenv("DB", "sqlite") == "sqlite":
 else:
     raise ValueError("Unknown DB", os.getenv("DB"))
 
-# {  postponed, for starters we'll do something like SNAPPEA_ALWAYS_EAGER
-# DATABASES["snappea"]["TEST"]["NAME"] = BASE_DIR / 'test.snappea.sqlite3'
+DATABASES["snappea"]["TEST"]["NAME"] = BASE_DIR / 'test.snappea.sqlite3'
 
 if I_AM_RUNNING == "TEST":
     # in test runs, we don't want to accidentally use a real database (e.g. if the test suite is run with a different

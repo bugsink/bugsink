@@ -252,7 +252,9 @@ DATABASES = {
     "snappea": {
         'ENGINE': 'bugsink.timed_sqlite_backend',
         'NAME': os.getenv("SNAPPEA_DATABASE_PATH", 'snappea.sqlite3'),  # NOTE: read the above comment
-        # 'TEST': {  postponed, for starters we'll do something like SNAPPEA_ALWAYS_EAGER
+        'TEST': {
+            'NAME': os.getenv("TEST_SNAPPEA_DATABASE_PATH", 'test.snappea.sqlite3'),
+        },
         'OPTIONS': {
             'timeout': 5,
         },

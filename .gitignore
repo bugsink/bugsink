@@ -24,14 +24,17 @@ __pycache__
 /db.sqlite3
 /db.*.sqlite3
 /test.sqlite3
+/test.snappea.sqlite3
 
 /db.sqlite3-wal
 /db.*.sqlite3-wal
 /test.sqlite3-wal
+/test.snappea.sqlite3-wal
 
 /db.sqlite3-shm
 /db.*.sqlite3-shm
 /test.sqlite3-shm
+/test.snappea.sqlite3-shm
 
 /snappea.sqlite3
 /snappea.sqlite3-shm
