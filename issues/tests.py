@@ -763,6 +763,20 @@ class ViewTests(TransactionTestCase):
         response = self.client.get(f"/issues/issue/{self.issue.id}/history/")
         self.assertContains(response, self.issue.title())
 
+    def test_issue_history_links_urls_in_comments(self):
+        TurningPoint.objects.create(
+            project=self.project,
+            issue=self.issue,
+            kind=TurningPointKind.MANUAL_ANNOTATION,
+            comment="upstream: https://github.com/example/lib/issues/1 <script>alert(1)</script>",
+            timestamp=datetime.now(timezone.utc),
+        )
+
+        response = self.client.get(f"/issues/issue/{self.issue.id}/history/")
+        self.assertContains(
+            response, '<a href="https://github.com/example/lib/issues/1" rel="nofollow">https://github.com/example/lib/issues/1</a>')
+        self.assertNotContains(response, "<script>alert(1)</script>")
+
     def test_history_comment_edit_and_delete_scope_to_issue(self):
         other_issue, _ = get_or_create_issue(self.project, create_event_data(exception_type="OtherIssue"))
         other_comment = TurningPoint.objects.create(
