@@ -34,6 +34,7 @@ TIME_ZONE = 'UTC'  # alternatively, e.g. 'Europe/Amsterdam'
 # negligible for local development.
 SNAPPEA = {
     "TASK_ALWAYS_EAGER": True,
+    # "QUEUE_SIZE": 1000,  # Stop accepting events at this many queued tasks when TASK_ALWAYS_EAGER is False.
 }
 
 

@@ -11,6 +11,9 @@ DEFAULTS = {
 
     "NUM_WORKERS": 4,
 
+    # Stop accepting events at this many queued tasks.
+    "QUEUE_SIZE": None,
+
     # Workaholic mode: I will not stop, even when I'm told to, until _all_ of my tasks are done. This was built for the
     # case of Docker but might just be useful outside it. Consider:
     #
