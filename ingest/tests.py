@@ -64,7 +64,7 @@ from .digestion import (
 from .parsers import readuntil, NewlineFinder, ParseError, LengthFinder, StreamingEnvelopeParser
 from .event_counter import check_for_thresholds
 from .filestore import get_filename_for_event_id
-from .tasks import digest, digest_event
+from .tasks import digest, digest_event_atomically
 from .header_validators import (
     validate_envelope_headers, validate_item_headers, filter_valid_item_headers, filter_valid_envelope_headers)
 
@@ -163,7 +163,7 @@ class IngestViewTestCase(TransactionTestCase):
     def test_ingest_view_new_issue_alert(self, send_unmute_alert, send_regression_alert, send_new_issue_alert):
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(create_event_data(), self.loud_project, request))
+        digest_event_atomically(**_digest_params(create_event_data(), self.loud_project, request))
 
         self.assertTrue(send_new_issue_alert.delay.called)
         self.assertFalse(send_regression_alert.delay.called)
@@ -184,7 +184,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(create_event_data(), self.quiet_project, request))
+        digest_event_atomically(**_digest_params(create_event_data(), self.quiet_project, request))
 
         self.assertFalse(count_installation.called)
         self.assertFalse(count_project.called)
@@ -205,7 +205,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(event_data, self.loud_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.loud_project, request))
 
         self.assertFalse(send_new_issue_alert.delay.called)
         self.assertTrue(send_regression_alert.delay.called)
@@ -230,7 +230,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(event_data, self.loud_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.loud_project, request))
 
         self.assertFalse(send_new_issue_alert.delay.called)
         self.assertTrue(send_regression_alert.delay.called)
@@ -251,7 +251,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(event_data, self.loud_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.loud_project, request))
 
         self.assertFalse(send_new_issue_alert.delay.called)
         self.assertFalse(send_regression_alert.delay.called)
@@ -275,7 +275,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(
+        digest_event_atomically(**_digest_params(
             event_data,
             self.loud_project,
             request,
@@ -308,7 +308,7 @@ class IngestViewTestCase(TransactionTestCase):
 
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(event_data, self.quiet_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.quiet_project, request))
 
         self.assertFalse(count_installation.called)
         self.assertFalse(count_project.called)
@@ -325,7 +325,7 @@ class IngestViewTestCase(TransactionTestCase):
         # doesn't silently break we've included the positive case in the loop here.
         for (expected_called, project) in [(False, self.quiet_project), (True, self.loud_project)]:
             # new event
-            digest_event(**_digest_params(create_event_data(), project, request))
+            digest_event_atomically(**_digest_params(create_event_data(), project, request))
 
             self.assertEqual(expected_called, send_new_issue_alert.delay.called)
 
@@ -334,7 +334,7 @@ class IngestViewTestCase(TransactionTestCase):
             issue.save()
 
             # regression
-            digest_event(**_digest_params(create_event_data(), project, request))
+            digest_event_atomically(**_digest_params(create_event_data(), project, request))
 
             self.assertEqual(expected_called, send_regression_alert.delay.called)
 
@@ -344,7 +344,7 @@ class IngestViewTestCase(TransactionTestCase):
             issue.save()
 
             # unmute via API
-            digest_event(**_digest_params(create_event_data(), project, request))
+            digest_event_atomically(**_digest_params(create_event_data(), project, request))
 
             self.assertEqual(expected_called, send_unmute_alert.delay.called)
 
@@ -356,7 +356,7 @@ class IngestViewTestCase(TransactionTestCase):
         request = self.request_factory.post("/api/1/store/")
 
         # new event
-        digest_event(**_digest_params(create_event_data(), project, request))
+        digest_event_atomically(**_digest_params(create_event_data(), project, request))
 
         issue = Issue.objects.get(project=project)
         issue.is_resolved = True
@@ -366,7 +366,7 @@ class IngestViewTestCase(TransactionTestCase):
         # regression, on new release
         event_data = create_event_data()
         event_data["release"] = "1.0"
-        digest_event(**_digest_params(event_data, project, request))
+        digest_event_atomically(**_digest_params(event_data, project, request))
 
         issue = Issue.objects.get(project=project)
         self.assertEqual(False, issue.is_resolved)
@@ -379,11 +379,11 @@ class IngestViewTestCase(TransactionTestCase):
         event_data = create_event_data()
 
         # first time
-        digest_event(**_digest_params(event_data, project, request))
+        digest_event_atomically(**_digest_params(event_data, project, request))
 
         with self.assertRaises(ValidationError):
             # second time
-            digest_event(**_digest_params(event_data, project, request))
+            digest_event_atomically(**_digest_params(event_data, project, request))
 
     def test_ingest_view_stores_events_at(self):
         request = self.request_factory.post("/api/1/store/")
@@ -391,7 +391,7 @@ class IngestViewTestCase(TransactionTestCase):
         event_data = create_event_data()
         event_data["release"] = "1.0"
 
-        digest_event(**_digest_params(event_data, self.loud_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.loud_project, request))
 
         self.assertEqual(1, Issue.objects.count())
         self.assertEqual("1.0\n", Issue.objects.get().events_at)
@@ -1214,7 +1214,7 @@ class IngestViewTestCase(TransactionTestCase):
         first_hour = datetime.datetime(2026, 6, 14, 12, 34, tzinfo=datetime.timezone.utc)
         second_event = first_hour + datetime.timedelta(minutes=1)
 
-        digest_event(**_digest_params(create_event_data(), self.quiet_project, request, first_hour))
+        digest_event_atomically(**_digest_params(create_event_data(), self.quiet_project, request, first_hour))
 
         self.assertEqual(1, Issue.objects.count())
         self.assertEqual(1, Issue.objects.get().stored_event_count)
@@ -1230,7 +1230,7 @@ class IngestViewTestCase(TransactionTestCase):
             IssueEventCountsPerHour.objects.get(issue=Issue.objects.get(), bucket=hour_bucket(first_hour)).count,
         )
 
-        digest_event(
+        digest_event_atomically(
             **_digest_params(create_event_data(), self.quiet_project, request, second_event))
         self.assertEqual(1, Project.objects.get(id=self.quiet_project.id).issue_count)
         self.assertEqual(2, Issue.objects.get().stored_event_count)
@@ -1248,7 +1248,7 @@ class IngestViewTestCase(TransactionTestCase):
     def test_ingest_stores_current_grouping_mechanism(self):
         request = self.request_factory.post("/api/1/store/")
 
-        digest_event(**_digest_params(create_event_data(), self.quiet_project, request))
+        digest_event_atomically(**_digest_params(create_event_data(), self.quiet_project, request))
 
         self.assertEqual(CURRENT_GROUPING_MECHANISM, Grouping.objects.get().grouping_mechanism)
 
@@ -1257,7 +1257,7 @@ class IngestViewTestCase(TransactionTestCase):
         event_data = create_event_data()
         event_data["fingerprint"] = ["shared-fingerprint"]
 
-        digest_event(**_digest_params(event_data, self.quiet_project, request))
+        digest_event_atomically(**_digest_params(event_data, self.quiet_project, request))
 
         self.assertEqual(MECHANISM_INDEPENDENT_GROUPING, Grouping.objects.get().grouping_mechanism)
 
@@ -1273,7 +1273,7 @@ class IngestViewTestCase(TransactionTestCase):
         )
         first = create_event_data(exception_type="TransitionError")
 
-        digest_event(**_digest_params(first, project, request, now))
+        digest_event_atomically(**_digest_params(first, project, request, now))
         old_issue = Issue.objects.get()
 
         project.grouping_mechanism = BUGSINK_GROUPING_V2
@@ -1282,7 +1282,7 @@ class IngestViewTestCase(TransactionTestCase):
         project.save()
 
         second = create_event_data(exception_type="TransitionError")
-        digest_event(
+        digest_event_atomically(
             **_digest_params(second, project, request, now + datetime.timedelta(minutes=1)))
 
         self.assertEqual(1, Issue.objects.count())
@@ -1308,7 +1308,7 @@ class IngestViewTestCase(TransactionTestCase):
             alert_on_unmute=False,
         )
 
-        digest_event(
+        digest_event_atomically(
             **_digest_params(create_event_data(exception_type="BackAndForthError"), project, request, now))
         old_issue = Issue.objects.get()
 
@@ -1316,7 +1316,7 @@ class IngestViewTestCase(TransactionTestCase):
         project.previous_grouping_mechanism = BUGSINK_GROUPING_V1
         project.grouping_mechanism_upgraded_at = now
         project.save()
-        digest_event(**_digest_params(
+        digest_event_atomically(**_digest_params(
             create_event_data(exception_type="BackAndForthError"),
             project,
             request,
@@ -1327,7 +1327,7 @@ class IngestViewTestCase(TransactionTestCase):
         project.previous_grouping_mechanism = BUGSINK_GROUPING_V2
         project.grouping_mechanism_upgraded_at = now + datetime.timedelta(minutes=2)
         project.save()
-        digest_event(**_digest_params(
+        digest_event_atomically(**_digest_params(
             create_event_data(exception_type="BackAndForthError"),
             project,
             request,
@@ -1356,7 +1356,7 @@ class IngestViewTestCase(TransactionTestCase):
         )
         first = create_event_data(exception_type="ExpiredTransitionError")
 
-        digest_event(**_digest_params(first, project, request, now))
+        digest_event_atomically(**_digest_params(first, project, request, now))
 
         project.grouping_mechanism = BUGSINK_GROUPING_V2
         project.previous_grouping_mechanism = BUGSINK_GROUPING_V1
@@ -1364,7 +1364,7 @@ class IngestViewTestCase(TransactionTestCase):
         project.save()
 
         second = create_event_data(exception_type="ExpiredTransitionError")
-        digest_event(
+        digest_event_atomically(
             **_digest_params(second, project, request, now + datetime.timedelta(minutes=1)))
 
         self.assertEqual(2, Issue.objects.count())
@@ -1379,7 +1379,7 @@ class IngestViewTestCase(TransactionTestCase):
         first = create_event_data()
         first["exception"] = {"values": [{"type": "FirstError", "value": "first message"}]}
         first["fingerprint"] = ["shared-fingerprint"]
-        digest_event(**_digest_params(first, self.quiet_project, request))
+        digest_event_atomically(**_digest_params(first, self.quiet_project, request))
 
         issue = Issue.objects.get()
         self.assertEqual("FirstError", issue.calculated_type)
@@ -1388,7 +1388,7 @@ class IngestViewTestCase(TransactionTestCase):
         second = create_event_data()
         second["exception"] = {"values": [{"type": "SecondError", "value": "second message"}]}
         second["fingerprint"] = ["shared-fingerprint"]
-        digest_event(**_digest_params(second, self.quiet_project, request))
+        digest_event_atomically(**_digest_params(second, self.quiet_project, request))
 
         # still a single issue (same fingerprint), but its title fields now reflect the most recent event
         self.assertEqual(1, Issue.objects.count())
@@ -1420,7 +1420,7 @@ class IngestViewTestCase(TransactionTestCase):
         self.quiet_project.save()
 
         with patch("issues.grouping_mechanisms.GROUPING_MECHANISMS", GROUPING_MECHANISMS + [mocked_grouping_mechanism]):
-            digest_event(**_digest_params(event_data, self.quiet_project, request))
+            digest_event_atomically(**_digest_params(event_data, self.quiet_project, request))
 
         issue = Issue.objects.get()
         self.assertEqual("DisplayError", issue.calculated_type)
@@ -1524,9 +1524,9 @@ class DigestQuotaTestCase(TransactionTestCase):
 
 class IngestSecurityViewTestCase(TransactionTestCase):
     # Tests for the CSP report endpoint (POST /api/<project_pk>/security/). Goes through self.client so we exercise the
-    # full URL routing, content-type check, auth, parse, digest path. TransactionTestCase because digest.delay() relies
-    # on on_commit() callbacks (TASK_ALWAYS_EAGER is on for tests but the real task still calls into digest_event which
-    # itself runs inside immediate_atomic).
+    # full URL routing, content-type check, auth, parse, digest path. TransactionTestCase because
+    # digest.delay() relies on on_commit() callbacks (TASK_ALWAYS_EAGER is on for tests but the real task
+    # still calls into digest_event_atomically which itself runs inside immediate_atomic).
 
     SAMPLE_REPORT = {
         "csp-report": {

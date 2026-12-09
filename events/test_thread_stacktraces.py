@@ -62,7 +62,7 @@ class ThreadStacktraceSampleTests(TransactionTestCase):
         self.api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
     def create_event_from_sample(self, data):
-        # create_event bypasses ingestion; fake the denormalized fields that digest_event would have stored.
+        # create_event bypasses ingestion; fake the denormalized fields that digest_event_atomically would have stored.
         denormalized_fields = get_denormalized_fields_for_data(data)
         calculated_type, calculated_value = get_type_and_value_for_data(data)
         denormalized_fields["calculated_type"] = calculated_type

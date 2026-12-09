@@ -34,7 +34,7 @@ class StacktraceViewTests(TransactionTestCase):
         self.client.force_login(self.user)
 
     def render_stacktrace(self, event_data):
-        # create_event bypasses ingestion; fake the denormalized fields that digest_event would have stored.
+        # create_event bypasses ingestion; fake the denormalized fields that digest_event_atomically would have stored.
         calculated_type, calculated_value = get_type_and_value_for_data(event_data)
         event = create_event(
             project=self.project,

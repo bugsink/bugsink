@@ -74,10 +74,11 @@ def digest(event_id, event_metadata):
             return
 
         # Quota-shedding must be done before immediate_atomic is entered such that it can be done in parallel, see #494
-        # NOTE `now` is separate from `digested_at` in digest_event. Does that mean clock-differences lead to shedding
-        # too much? No: if this were so, it would only be so by virtue of the quota expiring b/c our processing was
-        # delayed. Also realise: any event literally arriving (at ingest) _now_ would also not make it.
-        # The reverse case also works (checking early cannot let an event bypass the quota: digest_event checks again)
+        # NOTE `now` is separate from `digested_at` in digest_event_atomically. Does that mean clock-differences lead to
+        # shedding too much? No: if this were so, it would only be so by virtue of the quota expiring b/c our
+        # processing was delayed. Also realise: any event literally arriving (at ingest) _now_ would also not make it.
+        # The reverse case also works (checking early cannot let an event bypass the quota: digest_event_atomically
+        # checks again)
         now = django_timezone.now()
         installation = Installation.objects.get()
         if is_quota_still_exceeded(installation, now) or is_quota_still_exceeded(project, now):
@@ -117,7 +118,7 @@ def digest(event_id, event_metadata):
         # Tag deduction imports user_agents. Load it here so its regexes compile before we take the write lock.
         import user_agents  # noqa: F401
 
-        digest_event(event_metadata, event_data)
+        digest_event_atomically(event_metadata, event_data)
     except ValidationError as e:
         logger.warning("ValidationError in digest", exc_info=e)
     finally:
@@ -133,7 +134,7 @@ def digest(event_id, event_metadata):
 
 
 @immediate_atomic()
-def digest_event(event_metadata, event_data, digested_at=None):
+def digest_event_atomically(event_metadata, event_data, digested_at=None):
     # ingested_at is passed from the point-of-ingestion; digested_at is determined here. Because this happens inside
     # `immediate_atomic`, we know digestions are serialized, and assuming non-decreasing server clocks, not decrea-
     # sing. (no so for ingestion times: clock-watching happens outside the snappe transaction, and threading in the
@@ -232,7 +233,7 @@ def digest_event(event_metadata, event_data, digested_at=None):
         # "what is a limit anyway, if you can go either over it, or work is done before the limit is reached")
         evicted = evict_for_max_events(project, digested_at, project_stored_event_count)
 
-        # digest_event() is responsible for this update because we have "issue" open (i.e. to "save a query" /
+        # digest_event_atomically() is responsible for updating here as we have "issue" open (i.e. to "save a query" /
         # "avoid updating stale objects")
         update_issue_counts({k: cnt for (k, cnt) in evicted.per_issue.items() if k != issue.id})
     else:
