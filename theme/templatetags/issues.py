@@ -186,6 +186,9 @@ def shortsha(value):
 def safe_join(sep, items, strict=False):
     """join() that takes safe strings into account; strict=True means: I expect all inputs to be safe"""
 
+    if not isinstance(items, (list, tuple)):
+        raise TypeError("safe_join expects a list or tuple")
+
     text = sep.join(items)
     if isinstance(sep, SafeData) and all(isinstance(i, SafeData) for i in items):
         # no_bandit_expl: as per the check right above
