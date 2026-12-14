@@ -73,6 +73,30 @@ class AccountEntryPointsTestCase(TransactionTestCase):
         self.assertIn(verification.token, mail.outbox[0].body)
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_duplicate_signup_offers_to_resend_confirmation(self):
+        user = User.objects.create_user(username="pending@example.com", is_active=False, password="original-password")
+        get_settings()
+        with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=True):
+            response = self.client.post(reverse("signup"), {
+                "username": user.username, "password1": "AnotherPassword123!", "password2": "AnotherPassword123!",
+            })
+
+        self.assertContains(response, reverse("resend_confirmation") + "?email=pending%40example.com")
+        self.assertEqual(len(mail.outbox), 0)
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.check_password("original-password"))
+
+    def test_active_user_cannot_use_signup_confirmation(self):
+        user = User.objects.create_user(username="active@example.com", password="original-password")
+        verification = EmailVerification.objects.create(user=user, email=user.username)
+
+        response = self.client.post(reverse("resend_confirmation"), {"email": user.username})
+        self.assertEqual(response.status_code, 404)
+        response = self.client.get(reverse("confirm_email", kwargs={"token": verification.token}))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
     def test_welcome_command_sends_a_password_setup_link(self):
         user = User.objects.create_user(username="welcome@example.com", email="welcome@example.com", is_active=False)
 
