@@ -59,15 +59,15 @@ class AccountEntryPointsTestCase(TransactionTestCase):
     def test_signup_with_email_verification_sends_a_confirmation(self):
         get_settings()
         with override_settings(USER_REGISTRATION=CB_ANYBODY, USER_REGISTRATION_VERIFY_EMAIL=True):
+            self.assertNotContains(self.client.get(reverse("signup")), 'type="password"')
             response = self.client.post(reverse("signup"), {
                 "username": "pending@example.com",
-                "password1": "SecureSignupPassword2026!", "password2": "SecureSignupPassword2026!",
             })
 
         self.assertEqual(200, response.status_code)
         user = User.objects.get(username="pending@example.com")
         self.assertFalse(user.is_active)
-        self.assertTrue(user.check_password("SecureSignupPassword2026!"))
+        self.assertFalse(user.has_usable_password())
         verification = EmailVerification.objects.get(user=user)
         self.assertEqual([user.email], mail.outbox[0].to)
         self.assertIn(verification.token, mail.outbox[0].body)
@@ -148,6 +148,26 @@ class UserDeactivationTestCase(TransactionTestCase):
         self.assertFalse(TeamMembership.objects.filter(user=user).exists())
         self.assertFalse(AuthToken.objects.filter(pk=token.pk).exists())
 
+    def test_manual_activation_retires_pending_setup_links(self):
+        admin = User.objects.create_superuser(username="admin@example.com", password="test")
+        user = User.objects.create_user(username="pending@example.com", is_active=False)
+        verification = EmailVerification.objects.create(user=user, email=user.username)
+        response = self.client.get(reverse("confirm_email", kwargs={"token": verification.token}))
+        form_url = response["Location"]
+
+        admin_client = Client()
+        admin_client.force_login(admin)
+        admin_client.post(reverse("user_list"), {"action": f"activate:{user.pk}"})
+
+        response = self.client.post(form_url, {
+            "new_password1": "NewSecurePassw0rd!", "new_password2": "NewSecurePassw0rd!",
+        })
+        self.assertEqual(response.status_code, 404)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(EmailVerification.objects.filter(user=user).exists())
+
     def test_deactivated_user_cannot_request_or_redeem_email_recovery(self):
         user = User.objects.create_user(
             username="deactivated@example.com", email="deactivated@example.com",
@@ -202,11 +222,16 @@ class UserDeactivationTestCase(TransactionTestCase):
         verification = EmailVerification.objects.get(user=user)
         send_confirmation.assert_called_once_with(user.username, verification.token)
 
-        response = self.client.post(reverse("confirm_email", kwargs={"token": verification.token}))
+        response = self.client.get(reverse("confirm_email", kwargs={"token": verification.token}))
+        form_url = response["Location"]
+        self.assertContains(self.client.get(form_url), 'name="new_password1"')
+        response = self.client.post(form_url, {
+            "new_password1": "NewSecurePassw0rd!", "new_password2": "NewSecurePassw0rd!",
+        })
         self.assertEqual(response.status_code, 302)
         user.refresh_from_db()
         self.assertTrue(user.is_active)
-        self.assertTrue(user.check_password("signup-password"))
+        self.assertTrue(user.check_password("NewSecurePassw0rd!"))
 
 
 class ExistingInactiveUsersMigrationTestCase(TransactionTestCase):
@@ -261,6 +286,23 @@ class ExistingInactiveUsersMigrationTestCase(TransactionTestCase):
         self.assertTrue(active_user.check_password("test"))
 
 
+class PendingSignupPasswordMigrationTestCase(TransactionTestCase):
+    def test_clear_pending_passwords_preserves_confirmation_links_and_active_passwords(self):
+        pending = User.objects.create_user(username="pending@example.com", is_active=False, password="original")
+        verification = EmailVerification.objects.create(user=pending, email=pending.username)
+        active = User.objects.create_user(username="active@example.com", password="original")
+        migration = import_module("bsmain.migrations.0010_clear_pending_signup_passwords")
+        apps = MigrationLoader(connection).project_state().apps
+        with connection.schema_editor() as schema_editor:
+            migration.clear_pending_passwords(apps, schema_editor)
+
+        pending.refresh_from_db()
+        active.refresh_from_db()
+        self.assertFalse(pending.has_usable_password())
+        self.assertTrue(EmailVerification.objects.filter(pk=verification.pk).exists())
+        self.assertTrue(active.check_password("original"))
+
+
 class EmailVerificationExpiryTestCase(TransactionTestCase):
     def _verification_for(self, email, age_seconds):
         user = User.objects.create_user(username=email, email=email, is_active=False)
@@ -270,11 +312,18 @@ class EmailVerificationExpiryTestCase(TransactionTestCase):
         return user, verification
 
     def test_recent_token_can_confirm_email(self):
-        user, verification = self._verification_for("recent@example.com", 59)
+        user, verification = self._verification_for("recent@example.com", 30)
 
         get_settings()
         with override_settings(USER_REGISTRATION_VERIFY_EMAIL_EXPIRY=60):
-            response = self.client.post(reverse("confirm_email", kwargs={"token": verification.token}))
+            response = self.client.get(reverse("confirm_email", kwargs={"token": verification.token}))
+            form_url = response["Location"]
+            self.assertEqual(self.client.post(form_url, {}).status_code, 200)
+            user.refresh_from_db()
+            self.assertFalse(user.is_active)
+            response = self.client.post(form_url, {
+                "new_password1": "NewSecurePassw0rd!", "new_password2": "NewSecurePassw0rd!",
+            })
 
         self.assertEqual(response.status_code, 302)
         user.refresh_from_db()
