@@ -1,10 +1,18 @@
+from pathlib import Path
 from urllib.parse import unquote
 from unittest import TestCase as RegularTestCase
 from unittest.mock import patch
 
 from ferrigments import RegexBudget
 
+from django.apps import apps
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
+from django.contrib.staticfiles.utils import get_files
+from django.core.files.storage import FileSystemStorage
+from django.template import engines
+from django.templatetags.static import StaticNode
 from django.utils.safestring import SafeString
 from django.utils.html import conditional_escape
 from bugsink.pygments_extensions import choose_lexer_for_pattern, get_all_lexers
@@ -19,6 +27,20 @@ from .templatetags.tag_search import _tag_clause, tag_drilldown
 from .templatetags.issue_navigation import global_issue_list_url
 
 User = get_user_model()
+
+
+class StaticFilesTestCase(RegularTestCase):
+    def test_literal_static_paths_in_templates_exist(self):
+        backend = engines["django"]
+        app_dirs = {Path(apps.get_app_config(label).path) for label in settings.BUGSINK_APPS}
+        for directory in backend.template_dirs:
+            if directory not in backend.dirs and directory.parent not in app_dirs:
+                continue
+            for name in get_files(FileSystemStorage(location=directory)):
+                template = backend.get_template(name).template
+                for node in template.nodelist.get_nodes_by_type(StaticNode):
+                    with self.subTest(template=name, asset=node.path.token):
+                        self.assertTrue(finders.find(node.path.resolve({})), "Static file does not exist")
 
 
 class IssueNavigationTests(RegularTestCase):
