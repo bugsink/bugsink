@@ -99,7 +99,8 @@ class IssueField(serializers.CharField):
     def to_internal_value(self, value):
         value = super().to_internal_value(value)
         try:
-            return Issue.objects.filter(is_deleted=False, project__is_deleted=False).select_related("project").get(**issue_lookup_kwargs(value))
+            return Issue.objects.filter(
+                is_deleted=False, project__is_deleted=False).select_related("project").get(**issue_lookup_kwargs(value))
         except Issue.DoesNotExist:
             raise serializers.ValidationError("Issue not found.")
 

@@ -59,11 +59,14 @@ def _object_from_identifier(object_type, identifier):
             lookup = issue_lookup_kwargs(identifier)
         except DjangoValidationError:
             raise NotFound()
-        return get_object_or_404(Issue.objects.filter(is_deleted=False, project__is_deleted=False).select_related("project"), **lookup)
+        return get_object_or_404(
+            Issue.objects.filter(is_deleted=False, project__is_deleted=False).select_related("project"), **lookup)
     if object_type == "event":
-        return get_object_or_404(Event.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
+        return get_object_or_404(
+            Event.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
     if object_type == "release":
-        return get_object_or_404(Release.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
+        return get_object_or_404(
+            Release.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
     if object_type == "team":
         return get_object_or_404(Team.objects.all(), pk=identifier)
     if object_type == "messaging_service":
