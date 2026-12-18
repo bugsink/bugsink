@@ -53,17 +53,17 @@ def enforce_user_boundness_for_team(token, capability, team):
 
 def _object_from_identifier(object_type, identifier):
     if object_type == "project":
-        return get_object_or_404(Project.objects.all(), pk=identifier)
+        return get_object_or_404(Project.objects.filter(is_deleted=False), pk=identifier)
     if object_type == "issue":
         try:
             lookup = issue_lookup_kwargs(identifier)
         except DjangoValidationError:
             raise NotFound()
-        return get_object_or_404(Issue.objects.filter(is_deleted=False).select_related("project"), **lookup)
+        return get_object_or_404(Issue.objects.filter(is_deleted=False, project__is_deleted=False).select_related("project"), **lookup)
     if object_type == "event":
-        return get_object_or_404(Event.objects.select_related("project"), pk=identifier)
+        return get_object_or_404(Event.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
     if object_type == "release":
-        return get_object_or_404(Release.objects.select_related("project"), pk=identifier)
+        return get_object_or_404(Release.objects.filter(project__is_deleted=False).select_related("project"), pk=identifier)
     if object_type == "team":
         return get_object_or_404(Team.objects.all(), pk=identifier)
     if object_type == "messaging_service":
