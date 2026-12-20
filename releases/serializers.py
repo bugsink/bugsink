@@ -23,7 +23,7 @@ class ReleaseDetailSerializer(UTCModelSerializer):
 
 
 class ReleaseCreateSerializer(serializers.Serializer):
-    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
+    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.filter(is_deleted=False))
     version = serializers.CharField(allow_blank=True)
     timestamp = serializers.DateTimeField(required=False, default_timezone=datetime.timezone.utc)
 

@@ -392,3 +392,45 @@ class ExpansionTests(TransactionTestCase):
             r.json(),
             {"expand": ["Expansions are not supported on this endpoint."]},
         )
+
+
+class SoftDeletedProjectApiTests(TransactionTestCase):
+    def test_direct_access_is_404_until_purge_completes(self):
+        from events.factories import create_event, create_event_data
+        from issues.factories import get_or_create_issue
+        from releases.models import Release
+
+        team = Team.objects.create(name="Engineering")
+        project = Project.objects.create(team=team, name="Soon deleted")
+        issue, _ = get_or_create_issue(
+            project=project, event_data=create_event_data(exception_type="Boom"))
+        event = create_event(issue=issue)
+        release = Release.objects.create(project=project, version="1.2.3")
+
+        token = AuthToken.objects.create(
+            projects_read=True, projects_manage=True, issues_read=True, issues_comment=True,
+            issues_triage=True, events_read=True, releases_read=True, releases_create=True)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+        # Soft-delete only: dependent rows still exist until the async purge runs.
+        Project.objects.filter(pk=project.pk).update(is_deleted=True)
+
+        for url in [
+            reverse("api:project-detail", args=[project.id]),
+            reverse("api:project-event-counts", args=[project.id]),
+            reverse("api:issue-detail", args=[issue.id]),
+            reverse("api:event-detail", args=[event.id]),
+            reverse("api:release-detail", args=[release.id]),
+        ]:
+            self.assertEqual(client.get(url).status_code, 404, url)
+
+        self.assertEqual(
+            client.patch(reverse("api:project-detail", args=[project.id]),
+                         {"name": "Renamed"}, format="json").status_code, 404)
+        self.assertEqual(
+            client.post(reverse("api:issue-comment-list"),
+                        {"issue": str(issue.id), "comment": "hi"}, format="json").status_code, 400)
+        self.assertEqual(
+            client.post(reverse("api:release-list"),
+                        {"project": str(project.id), "version": "9.9.9"}, format="json").status_code, 400)
