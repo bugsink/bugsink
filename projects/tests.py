@@ -3,6 +3,7 @@ import json
 from django.conf import settings
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
 from unittest.mock import patch
@@ -45,6 +46,24 @@ class ProjectInviteLinkTestCase(TransactionTestCase):
         ProjectMembership.objects.create(
             project=self.project, user=self.admin, role=ProjectRole.ADMIN, accepted=True)
         self.client.force_login(self.admin)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_reinvite_requires_pending_project_membership(self):
+        user = User.objects.create_user(username="invitee@example.com", email="invitee@example.com", is_active=False)
+        other_project = Project.objects.create(name="Other project", team=self.team)
+        ProjectMembership.objects.create(project=other_project, user=user, accepted=False)
+        url = reverse("project_members", kwargs={"project_pk": self.project.pk})
+
+        self.assertEqual(self.client.post(url, {"action": f"reinvite:{user.pk}"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {"action": f"reinvite:{self.admin.pk}"}).status_code, 404)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(EmailVerification.objects.filter(user=user).exists())
+
+        ProjectMembership.objects.create(project=self.project, user=user, accepted=False)
+        response = self.client.post(url, {"action": f"reinvite:{user.pk}"})
+        self.assertContains(response, f"Invitation resent to {user.email}")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.dummy.EmailBackend")
     def test_deactivated_user_can_be_invited_back_without_old_access(self):

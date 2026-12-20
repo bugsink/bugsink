@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
 
@@ -55,6 +56,24 @@ class TeamInviteLinkTestCase(TransactionTestCase):
         self.team = Team.objects.create(name="Invite Team")
         TeamMembership.objects.create(team=self.team, user=self.admin, role=TeamRole.ADMIN, accepted=True)
         self.client.force_login(self.admin)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_reinvite_requires_pending_team_membership(self):
+        user = User.objects.create_user(username="invitee@example.com", email="invitee@example.com", is_active=False)
+        other_team = Team.objects.create(name="Other team")
+        TeamMembership.objects.create(team=other_team, user=user, accepted=False)
+        url = reverse("team_members", kwargs={"team_pk": self.team.pk})
+
+        self.assertEqual(self.client.post(url, {"action": f"reinvite:{user.pk}"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {"action": f"reinvite:{self.admin.pk}"}).status_code, 404)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(EmailVerification.objects.filter(user=user).exists())
+
+        TeamMembership.objects.create(team=self.team, user=user, accepted=False)
+        response = self.client.post(url, {"action": f"reinvite:{user.pk}"})
+        self.assertContains(response, f"Invitation resent to {user.email}")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_deactivated_user_can_accept_a_new_team_invitation(self):

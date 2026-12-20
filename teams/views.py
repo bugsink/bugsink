@@ -191,9 +191,10 @@ def team_members(request, team_pk):
                 raise PermissionDenied("Cannot show an account setup link for an existing inactive user")
             invite_link_notice = manual_invite_link_notice(invite_link, membership.user.email)
         elif action == "reinvite" and email_backend_delivers_mail():
-            user = User.objects.get(id=user_id)
-            _send_team_invite_email(user, team_pk)
-            messages.success(request, f"Invitation resent to {user.email}")
+            membership = get_object_or_404(
+                TeamMembership.objects.select_related("user"), team=team, user_id=user_id, accepted=False)
+            _send_team_invite_email(membership.user, team_pk)
+            messages.success(request, f"Invitation resent to {membership.user.email}")
 
     return _render_team_members(request, team, invite_link_notice)
 
