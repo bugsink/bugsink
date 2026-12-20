@@ -208,7 +208,7 @@ def read_limited_bytes(input_stream, max_bytes, reason):
         return output_stream.read(), bytes_read
 
 
-def extract_zip_entry_to_file(bundle_zip, entry_name, local_file, max_bytes):
+def extract_zip_entry_to_file(bundle_zip, entry_name, local_file, max_bytes, reason):
     # usedforsecurity=false: sha1 is not used cryptographically, it's part of the protocol, so we use it as is.
     checksum = sha1(usedforsecurity=False)
 
@@ -217,7 +217,7 @@ def extract_zip_entry_to_file(bundle_zip, entry_name, local_file, max_bytes):
             input_stream,
             local_file,
             max_bytes=max_bytes,
-            reason=f"MAX_FILE_SIZE: {max_bytes}",
+            reason=reason,
             digest=checksum,
         )
 
@@ -269,13 +269,16 @@ def process_artifact_bundle(bundle_checksum, chunk_checksums, project_ids):
                 manifest = json.loads(manifest_bytes.decode("utf-8"))
 
                 prepared_files = []
+                remaining_bytes = max_file_size
                 for zip_entry_name, manifest_entry in manifest["files"].items():
                     # delete=False keeps the file after closing so storage can reopen it.
                     # The enclosing TemporaryDirectory deletes it after processing.
                     with tempfile.NamedTemporaryFile(dir=tempdir, delete=False) as local_file:
                         checksum, size = extract_zip_entry_to_file(
-                            bundle_zip, zip_entry_name, local_file, max_file_size,
+                            bundle_zip, zip_entry_name, local_file, remaining_bytes,
+                            reason=f"MAX_FILE_SIZE: {max_file_size} (total extracted size)",
                         )
+                        remaining_bytes -= size
                         filename = basename(manifest_entry.get("url", zip_entry_name))[:255]
                         debug_id = manifest_entry.get("headers", {}).get("debug-id", None)
                         file_type = manifest_entry.get("type", None)

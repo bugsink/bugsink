@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from zipfile import (  # intentionally uses C-zlib to test compatibility with the Rust codec
-    ZipFile, ZIP_BZIP2, ZIP_DEFLATED,
+    ZipFile, ZIP_BZIP2, ZIP_DEFLATED, ZIP_STORED,
 )
 
 from django.test import tag
@@ -510,10 +510,10 @@ class FilesTests(TransactionTestCase):
         for query in queries:
             self.assertNotIn(data_column, query["sql"])
 
-    def create_artifact_bundle(self, files):
+    def create_artifact_bundle(self, files, *, compression=ZIP_STORED):
         manifest = {"files": {name: metadata for name, (contents, metadata) in files.items()}}
         bundle = BytesIO()
-        with ZipFile(bundle, "w") as bundle_zip:
+        with ZipFile(bundle, "w", compression=compression) as bundle_zip:
             bundle_zip.writestr("manifest.json", json.dumps(manifest))
             for name, (contents, metadata) in files.items():
                 bundle_zip.writestr(name, contents)
@@ -859,6 +859,24 @@ class FilesTests(TransactionTestCase):
                     )
                     self.assertEqual("error", response.json()["state"])
                     self.assertIn("MAX_FILE_SIZE", response.json()["detail"])
+
+    def test_artifact_bundle_limits_total_extracted_size(self):
+        files = {
+            "first.js": (b"a" * 1024, {"type": "source", "headers": {"debug-id": str(uuid4())}}),
+            "second.js": (b"b" * 1024, {"type": "source", "headers": {"debug-id": str(uuid4())}}),
+        }
+        checksum = self.create_artifact_bundle(files, compression=ZIP_DEFLATED)
+        total_size = sum(len(contents) for contents, metadata in files.values())
+
+        with bugsink_override_settings(MAX_FILE_SIZE=total_size - 1):
+            with self.assertRaisesMessage(MaxLengthExceeded, "total extracted size"):
+                process_artifact_bundle(checksum, [checksum], [self.project.id])
+        self.assertFalse(FileMetadata.objects.exists())
+        self.assertEqual([checksum], list(File.objects.values_list("checksum", flat=True)))
+
+        with bugsink_override_settings(MAX_FILE_SIZE=total_size):
+            process_artifact_bundle(checksum, [checksum], [self.project.id])
+        self.assertEqual(2, FileMetadata.objects.filter(project=self.project).count())
 
     def test_artifact_bundle_assemble_does_not_use_checksum_as_temp_filename(self):
         data = b"hello world"
