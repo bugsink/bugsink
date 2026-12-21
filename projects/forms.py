@@ -158,7 +158,9 @@ class ProjectForm(forms.ModelForm):
     class Meta:
         model = Project
 
-        fields = ["team", "name", "visibility", "retention_max_event_count", "grouping_mechanism", "repository_url"]
+        fields = [
+            "team", "name", "visibility", "retention_max_event_count", "grouping_mechanism", "repository_url",
+            "issue_tracker_url_template"]
         # slug is shown read-only via an explicit (declared) field for edit; creation auto-generates it on the model.
         # If we ever make slug editable, we'd want JS like django/contrib/admin/static/admin/js/prepopulate.js.
 

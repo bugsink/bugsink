@@ -85,6 +85,11 @@
 
         {% endspaceless %}
 
+        {% issue_tracker_url issue as issue_tracker_url %}
+        {% if issue_tracker_url %}
+            <a href="{{ issue_tracker_url }}" target="_blank" rel="noopener noreferrer" class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-2 pt-2 ml-1 border-2 hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3 rounded-md">{% translate "Create external issue" %}</a>
+        {% endif %}
+
         </form>
     </div> {# top, RHS (buttons) #}
 
