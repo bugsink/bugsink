@@ -64,12 +64,17 @@ def get_main_exception(data):
     return exception
 
 
-def get_exception_type_and_value_for_exception(data):
+def get_exception_type_and_value_for_exception(data, *, stringify_value=False):
     exception = get_main_exception(data)
     if exception is None:
         return "<unknown>", ""
 
-    value = trim(get_path(exception, "value", default=""), 1024)
+    value = get_path(exception, "value", default="")
+    if stringify_value:
+        # trim() on a dict sorts the keys but doesn't count them towards the limit. V2 needs
+        # the limit to apply to the string it runs the grouping regexes on.
+        value = str(value)
+    value = trim(value, 1024)
 
     if get_path(exception, "mechanism", "synthetic"):
         _, function = get_crash_location(data)
