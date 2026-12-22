@@ -29,6 +29,8 @@ class ParameterizationRegex:
     lookbehind: str | None = None  # positive lookbehind prefix if needed
     lookahead: str | None = None  # positive lookahead postfix if needed
     counter: int = 0
+    # changed by Bugsink: on failure, skip positions where this rule is guaranteed to fail again.
+    skip_on_failure: str | None = None
     # changed by Bugsink: cheap checks before trying the more expensive alternatives.
     requires: re.Pattern[str] | None = None
 
@@ -50,14 +52,29 @@ class ParameterizationRegex:
         Returns the compiled regex pattern for with as a named matching group and lookbehind/lookahead if needed.
         """
         if not hasattr(self, "_compiled_pattern"):
-            self._compiled_pattern = re.compile(rf"(?x){self.pattern}")
+            pattern = self.pattern
+            if self.skip_on_failure:
+                pattern += "|" + self.skip_on_failure
+            self._compiled_pattern = re.compile(rf"(?x){pattern}")
         return self._compiled_pattern
+
+    def search(self, content: str, pos: int) -> re.Match[str] | None:
+        # Only the actual rule has a named group. The other alternative consumes a failed run.
+        match = self.compiled_pattern.search(content, pos)
+        while match and match.lastgroup is None:
+            match = self.compiled_pattern.search(content, match.end())
+        return match
+
+
+_EMAIL_LOCAL_PART = r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+"""
 
 
 DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(
         name="email",
-        raw_pattern=r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
+        requires=re.compile(r"@"),
+        skip_on_failure=_EMAIL_LOCAL_PART,
+        raw_pattern=_EMAIL_LOCAL_PART + r"""@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
     ),
     ParameterizationRegex(name="url", raw_pattern=r"""\b(wss?|https?|ftp)://[^\s/$.?#].[^\s]*"""),
     ParameterizationRegex(
@@ -214,7 +231,7 @@ class Parameterizer:
                 # Keep later matches until a replacement overlaps them. A failed search stays failed.
                 match = matches.get(index)
                 if index not in matches or (match and match.start() < pos):
-                    match = rule.compiled_pattern.search(content, pos)
+                    match = rule.search(content, pos)
                     matches[index] = match
                 if match and (first is None or match.start() < first.start()):
                     first = match
