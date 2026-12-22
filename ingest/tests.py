@@ -66,7 +66,8 @@ from .event_counter import check_for_thresholds
 from .filestore import get_filename_for_event_id
 from .tasks import digest, digest_event_atomically
 from .header_validators import (
-    validate_envelope_headers, validate_item_headers, filter_valid_item_headers, filter_valid_envelope_headers)
+    validate_envelope_headers, validate_item_headers, validate_sent_at, filter_valid_item_headers,
+    filter_valid_envelope_headers)
 
 
 def _digest_params(event_data, project, request, now=None):
@@ -2471,6 +2472,14 @@ class HeaderValidationTest(RegularTestCase):
 
         with self.assertRaises(ParseError):
             validate_envelope_headers({"sent_at": "2025-07-31T23:05:37.0926+12:00"})
+
+    def test_sent_at_nanoseconds(self):
+        expected = datetime.datetime(2025, 7, 31, 23, 5, 37, 123456, tzinfo=datetime.timezone.utc)
+        for offset in ("Z", "+00:00"):
+            self.assertEqual(validate_sent_at("2025-07-31T23:05:37.123456789" + offset), expected)
+
+        with self.assertRaises(ParseError):
+            validate_sent_at("2025-07-31T23:05:37.123456٧Z")
 
     def test_dsn(self):
         validate_envelope_headers({"dsn": "https://public@example.com/1"})
