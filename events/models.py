@@ -30,6 +30,19 @@ def maybe_empty(s):
     return "" if not s else s
 
 
+def _is_duplicate_event(error):
+    diag = getattr(error.__cause__, "diag", None)
+    if diag is not None:  # PostgreSQL
+        return (diag.sqlstate == "23505" and diag.table_name == "events_event"
+                and (diag.constraint_name or "").startswith("events_event_project_id_event_id_"))
+
+    message = str(error).lower()
+    return any(re.match(pattern, message) for pattern in (
+        r".*unique constraint failed.*events_event.*project_id.*events_event.*event_id",  # sqlite
+        r".*duplicate entry.*for key.*events_event.events_event_project_id_event_id.*",  # mysql
+    ))
+
+
 def write_to_storage(event_id, parsed_data):
     """
     event_id means event.id, i.e. the internal one. This saves us from thinking about the security implications of
@@ -266,13 +279,7 @@ class Event(models.Model):
 
             return event, created
         except IntegrityError as e:
-            ignore_patterns = [
-                r".*unique constraint failed.*events_event.*project_id.*events_event.*event_id",  # sqlite
-                r".*duplicate entry.*for key.*events_event.events_event_project_id_event_id.*",  # mysql
-                r".*duplicate key value violates unique constraint.*events_event_project_id_event_id.*",  # postgres
-            ]
-
-            if not any(re.match(p, str(e).lower()) for p in ignore_patterns):
+            if not _is_duplicate_event(e):
                 raise
 
             return None, False
