@@ -66,15 +66,16 @@ class ParameterizationRegex:
         return match
 
 
-_EMAIL_LOCAL_PART = r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+"""
+_EMAIL_LOCAL_CHAR = r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]"""
 
 
 DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(
         name="email",
         requires=re.compile(r"@"),
-        skip_on_failure=_EMAIL_LOCAL_PART,
-        raw_pattern=_EMAIL_LOCAL_PART + r"""@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
+        # changed by Bugsink: SMTP limits the local part to 64 bytes (RFC 5321).
+        skip_on_failure=_EMAIL_LOCAL_CHAR + "+",
+        raw_pattern=_EMAIL_LOCAL_CHAR + r"""{1,64}@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
     ),
     ParameterizationRegex(name="url", raw_pattern=r"""\b(wss?|https?|ftp)://[^\s/$.?#].[^\s]*"""),
     ParameterizationRegex(
