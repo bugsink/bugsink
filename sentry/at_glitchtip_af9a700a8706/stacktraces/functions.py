@@ -106,12 +106,16 @@ def trim_function_name(function, platform, normalize_lambdas=True):
     if function.startswith(("[", "+[", "-[")):
         return function
 
-    # Chop off C++ trailers
-    while True:
-        match = _cpp_trailer_re.search(function)
+    # Changed by Bugsink: the longest trailer is "const". Search only the suffix and slice once.
+    end = len(function)
+    while end:
+        match = _cpp_trailer_re.search(function, max(0, end - len("const")), end)
         if match is None:
             break
-        function = function[: match.start()].rstrip()
+        end = match.start()
+        while end and function[end - 1].isspace():
+            end -= 1
+    function = function[:end]
 
     # Because operator<< really screws with our balancing, so let's work
     # around that by replacing it with a character we do not observe in
