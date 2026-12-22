@@ -79,6 +79,9 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(name="url", raw_pattern=r"""\b(wss?|https?|ftp)://[^\s/$.?#].[^\s]*"""),
     ParameterizationRegex(
         name="hostname",
+        requires=re.compile(r"\."),
+        # changed by Bugsink: starting later in these labels won't give us a different TLD.
+        skip_on_failure=r"\b(?:[a-zA-Z0-9\-]{1,63}\.)+",
         raw_pattern=r"""
             # Top 100 TLDs. The complete list is 1000s long.
             \b
