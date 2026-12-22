@@ -6,24 +6,14 @@ _windecl_hash = re.compile(r"^@?(.*?)@[0-9]+$")
 _rust_hash = re.compile(r"::h[a-z0-9]{16}$")
 _cpp_trailer_re = re.compile(r"(\bconst\b|&)$")
 _rust_blanket_re = re.compile(r"^([A-Z] as )")
-_lambda_re = re.compile(
-    r"""(?x)
-    # gcc
-    (?:
-        \{
-            lambda\(.*?\)\#\d+
-        \}
-    ) |
-    # msvc
-    (?:
-        \blambda_[a-f0-9]{32}\b
-    ) |
-    # clang
-    (?:
-        \$_\d+\b
-    )
-    """
-)
+_gcc_lambda_start = r"\{lambda\("
+_gcc_lambda = _gcc_lambda_start + r".*?\)#\d+\}"
+_msvc_clang_lambda_re = re.compile(r"\blambda_[a-f0-9]{32}\b|\$_\d+\b")
+_lambda_re = re.compile(_gcc_lambda + "|" + _msvc_clang_lambda_re.pattern)
+
+# Changed by Bugsink: if a GCC opener has no closing marker on this line,
+# no later GCC opener on the line can match either.
+_lambda_scan_re = re.compile(_lambda_re.pattern + "|(?P<unclosed>" + _gcc_lambda_start + ".*)")
 _anon_namespace_re = re.compile(
     r"""(?x)
     \?A0x[a-f0-9]{8}::
@@ -31,6 +21,12 @@ _anon_namespace_re = re.compile(
 )
 
 PAIRS = {"(": ")", "{": "}", "[": "]", "<": ">"}
+
+
+def _replace_lambda(match):
+    if match.lastgroup == "unclosed":
+        return _msvc_clang_lambda_re.sub("lambda", match.group())
+    return "lambda"
 
 
 def replace_enclosed_string(s, start, end, replacement=None):
@@ -136,7 +132,7 @@ def trim_function_name(function, platform, normalize_lambdas=True):
     # instance will name it `main::$_0` which will tell us in which outer
     # function it was declared.
     if normalize_lambdas:
-        function = _lambda_re.sub("lambda", function)
+        function = _lambda_scan_re.sub(_replace_lambda, function)
 
     # Normalize MSVC anonymous namespaces from inline functions.  For inline
     # functions, the compiler inconsistently renders anonymous namespaces with
