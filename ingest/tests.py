@@ -2494,6 +2494,10 @@ class HeaderValidationTest(RegularTestCase):
         with self.assertRaises(ParseError):
             validate_envelope_headers({"event_id": "g" * 32})
 
+        for event_id in (valid32, valid36):
+            with self.subTest(event_id=event_id):
+                self.assertEqual(filter_valid_envelope_headers({"event_id": event_id + "\n"}), {})
+
     def test_filter_valid_envelope_headers(self):
         headers = {
             "dsn": "bad",

@@ -17,8 +17,8 @@ from .exceptions import ParseError
 
 
 _RFC3339_Z = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(Z|\+00:00)$")
-_UUID32 = re.compile(r"^[0-9a-fA-F]{32}$")
-_UUID36 = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_UUID32 = re.compile(r"[0-9a-fA-F]{32}")
+_UUID36 = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 def validate_dsn(v):
@@ -54,7 +54,7 @@ def validate_sent_at(v):
 
 
 def validate_event_id(v):
-    if not isinstance(v, str) or not (_UUID32.match(v) or _UUID36.match(v)):
+    if not isinstance(v, str) or not (_UUID32.fullmatch(v) or _UUID36.fullmatch(v)):
         raise ParseError('Envelope header "event_id" must be a valid UUID string.')
 
 
