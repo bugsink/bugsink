@@ -36,11 +36,11 @@ def _is_duplicate_event(error):
         return (diag.sqlstate == "23505" and diag.table_name == "events_event"
                 and (diag.constraint_name or "").startswith("events_event_project_id_event_id_"))
 
-    message = str(error).lower()
-    return any(re.match(pattern, message) for pattern in (
-        r".*unique constraint failed.*events_event.*project_id.*events_event.*event_id",  # sqlite
-        r".*duplicate entry.*for key.*events_event.events_event_project_id_event_id.*",  # mysql
-    ))
+    if error.args == ("UNIQUE constraint failed: events_event.project_id, events_event.event_id",):  # SQLite
+        return True
+
+    return bool(re.match(r".*duplicate entry.*for key.*events_event.events_event_project_id_event_id.*",
+                         str(error).lower()))  # MySQL
 
 
 def write_to_storage(event_id, parsed_data):
