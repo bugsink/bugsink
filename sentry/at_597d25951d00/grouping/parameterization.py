@@ -129,6 +129,7 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(name="md5", raw_pattern=r"""\b[0-9a-fA-F]{32}\b"""),
     ParameterizationRegex(
         name="date",
+        requires=re.compile(r"\d"),
         raw_pattern=r"""
             # No word boundaries required around dates. Should there be?
             # RFC822, RFC1123, RFC1123Z
@@ -176,9 +177,15 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
                 (2[0-3]|[0-1][\d]):([0-5][\d])
                 (?::(60|[0-5][\d]))?\s+
                 ([-\+][\d]{2}[0-5][\d]|(?:UT|GMT|(?:E|C|M|P)(?:ST|DT)|[A-IK-Z]))
-            ) |
-            (datetime.datetime\(.*?\))
+            )
         """,
+    ),
+    # changed by Bugsink: if there's no closing parenthesis on this line we can skip the
+    # remaining datetime calls, but still need to recognize the other date formats above.
+    ParameterizationRegex(
+        name="date",
+        raw_pattern=r"datetime.datetime\(.*?\)",
+        skip_on_failure=r"datetime.datetime\(.*",
     ),
     ParameterizationRegex(name="duration", raw_pattern=r"""\b(\d+ms) | (\d(\.\d+)?s)\b"""),
     ParameterizationRegex(name="hex", raw_pattern=r"""\b0[xX][0-9a-fA-F]+\b"""),
