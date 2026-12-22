@@ -9,7 +9,7 @@ from django.utils import timezone
 from issues.models import TurningPoint, TurningPointKind
 from issues.factories import get_or_create_issue
 
-from .models import Release, ordered_releases, RE_PACKAGE_VERSION, create_release_if_needed
+from .models import Release, ordered_releases, get_version_part, create_release_if_needed
 
 
 class ReleaseTestCase(TransactionTestCase):
@@ -69,24 +69,18 @@ class ReleaseTestCase(TransactionTestCase):
         self.assertEqual(ordered_releases(project=project), [r0, r1, r2])
         self.assertEqual(project.get_latest_release(), r2)
 
-    def test_re_package_version(self):
-        self.assertEqual({"package": None, "version": "foo"}, RE_PACKAGE_VERSION.match("foo").groupdict())
-
-        self.assertEqual({"package": None, "version": "1.2.3"}, RE_PACKAGE_VERSION.match("1.2.3").groupdict())
-
-        self.assertEqual(
-            {"package": "mypackage", "version": "1.2.3"},
-            RE_PACKAGE_VERSION.match("mypackage@1.2.3").groupdict())
-
-        self.assertEqual(
-            {"package": "@mypackage", "version": "1.2.3"},
-            RE_PACKAGE_VERSION.match("@mypackage@1.2.3").groupdict())
-
-        # Sentry (as of late 2023) only allows an at-sign at the beginning of a package name, not anywhere else. I can't
-        # find any documentation or git-logs for why, so this is not replicated here.
-        self.assertEqual(
-            {"package": "@mypac@kage", "version": "1.2.3"},
-            RE_PACKAGE_VERSION.match("@mypac@kage@1.2.3").groupdict())
+    def test_version_part(self):
+        for release, version in [
+            ("foo", "foo"),
+            ("1.2.3", "1.2.3"),
+            ("mypackage@1.2.3", "1.2.3"),
+            ("@mypackage@1.2.3", "1.2.3"),
+            ("@mypac@kage@1.2.3", "1.2.3"),
+            ("mypackage@", ""),
+            ("mypackage@1.2.3\nother@4.5.6", "1.2.3"),
+        ]:
+            with self.subTest(release=release):
+                self.assertEqual(get_version_part(release), version)
 
 
 class CreateReleaseIfNeededTests(TransactionTestCase):

@@ -1,5 +1,4 @@
 import json
-import re
 import uuid
 
 from semver.version import Version
@@ -12,16 +11,10 @@ from django.db.models import Value
 from issues.models import Issue, TurningPoint, TurningPointKind
 
 
-RE_PACKAGE_VERSION = re.compile('((?P<package>.*)[@])?(?P<version>.*)')
-
-
-def is_valid_semver(full_version):
-    try:
-        version = RE_PACKAGE_VERSION.match(full_version).groupdict()["version"]
-        Version.parse(version)
-        return True
-    except ValueError:
-        return False
+def get_version_part(full_version):
+    # create_release_if_needed() strips newlines. Release.save() can receive a multiline name;
+    # in that case we use the first line for version ordering.
+    return full_version.partition("\n")[0].rpartition("@")[2]
 
 
 def release_sort_key(release):
@@ -64,9 +57,10 @@ class Release(models.Model):
 
     def save(self, *args, **kwargs):
         if self.is_semver is None:
-            self.is_semver = is_valid_semver(self.version)
+            version = get_version_part(self.version)
+            self.is_semver = Version.is_valid(version)
             if self.is_semver:
-                self.semver = RE_PACKAGE_VERSION.match(self.version)["version"]
+                self.semver = version
 
             # whether doing this epoch setting inline on-creation is a smart idea... will become clear soon enough.
             any_release_from_last_epoch = Release.objects.filter(project=self.project).order_by("sort_epoch").last()
