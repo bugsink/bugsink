@@ -148,9 +148,10 @@ def get_key_with_mechanism_for_data(data, grouping_mechanism):
         parts = []
         for part in fingerprint:
             if part == "{{ default }}":
+                # Include the default key no more than once, however often the fingerprint asks for it.
                 if default_key is None:
                     default_key = mechanism.grouper(data, calculated_type, calculated_value)
-                parts.append(default_key)
+                    parts.append(default_key)
             else:
                 parts.append(str(part))
 
