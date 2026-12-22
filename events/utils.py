@@ -11,6 +11,7 @@ from bugsink.utils import assert_
 from compat.timestamp import format_timestamp
 
 from files.models import get_file_metadata_for_debug_ids
+from files.native import _debug_file_batches, _loaded_debug_file_batch
 from files.tasks import record_file_accesses
 
 
@@ -205,27 +206,14 @@ def apply_sourcemaps(event_data, project):
         if "debug_id" in image and "code_file" in image and image["type"] == "sourcemap"
     }
 
-    metadata_obj_lookup = get_file_metadata_for_debug_ids(project, debug_id_for_filename.values(), "source_map")
+    metadata_obj_lookup = get_file_metadata_for_debug_ids(
+        project, debug_id_for_filename.values(), "source_map", defer_file_data=True)
 
     metadata_ids = [metadata_obj.id for metadata_obj in metadata_obj_lookup.values()]
     delay_on_commit(record_file_accesses, metadata_ids, format_timestamp(datetime.now(timezone.utc)))
 
-    filenames_with_metas = [
-        (filename, metadata_obj_lookup[debug_id])
-        for (filename, debug_id) in debug_id_for_filename.items()
-        if debug_id in metadata_obj_lookup  # if not: sourcemap not uploaded
-        ]
-
-    sourcemap_for_filename = {
-        filename: ecma426.loads(_postgres_fix(meta.file.get_raw_data()))
-        for (filename, meta) in filenames_with_metas
-    }
-
-    source_for_filename = {}
-    for filename, meta in filenames_with_metas:
-        sm_data = json.loads(_postgres_fix(meta.file.get_raw_data()))
-        source_for_filename.update(get_sources_content(sm_data))
-
+    frames_by_file = {}
+    metadata_by_file = {}
     for exception in get_values(event_data.get("exception", {})):
         for frame in exception.get("stacktrace", {}).get("frames", []):
             # code_file is the absolute path of the file, which is the frame's abs_path; filename is a display path.
@@ -235,40 +223,53 @@ def apply_sourcemaps(event_data, project):
                 (path for path in (frame.get("abs_path"), frame.get("filename")) if path in debug_id_for_filename),
                 None)
 
-            if code_file in sourcemap_for_filename:
-                if not frame.get("lineno"):
-                    continue
+            if code_file is None:
+                continue
 
-                sm = sourcemap_for_filename[code_file]
-                generated_line = frame["lineno"] + FROM_DISPLAY
-                generated_column = (frame.get("colno") or 1) + FROM_DISPLAY
-                try:
-                    mapping = sm.lookup_left(generated_line, generated_column)
-                except (IndexError, KeyError):
-                    # Some source maps simply have no mapping for the generated line/column in the frame.
-                    # We skip sourcemap enrichment for that frame and leave the original frame data intact.
-                    frame["debug_id"] = str(debug_id_for_filename[code_file])
-                    frame["sourcemap_error"] = (
-                        f"Error mapping ({generated_line}, {generated_column}) into sourcemap ({frame['debug_id']})"
-                    )
-                    continue
+            debug_id = debug_id_for_filename[code_file]
+            if debug_id not in metadata_obj_lookup:
+                # Show the debug ID as a hint when the sourcemap hasn't been uploaded.
+                frame["debug_id"] = debug_id
+            elif frame.get("lineno"):
+                meta = metadata_obj_lookup[debug_id]
+                metadata_by_file[meta.file_id] = meta
+                frames_by_file.setdefault(meta.file_id, []).append((frame, debug_id))
 
-                if mapping.source in source_for_filename:
-                    lines = source_for_filename[mapping.source]
+    for batch in _debug_file_batches(metadata_by_file):
+        with _loaded_debug_file_batch(batch):
+            for meta in batch:
+                _apply_sourcemap(meta.file, frames_by_file[meta.file_id])
 
-                    frame["pre_context"] = lines[max(0, mapping.original_line - 5):mapping.original_line]
-                    frame["context_line"] = lines[mapping.original_line]
-                    frame["post_context"] = lines[mapping.original_line + 1:mapping.original_line + 5]
-                    frame["lineno"] = mapping.original_line + TO_DISPLAY
-                    frame["colno"] = mapping.original_column + TO_DISPLAY
-                    frame['filename'] = mapping.source
-                    frame['function'] = mapping.name
 
-            elif code_file is not None:
-                # The event_data reports that a debug_id is available for this filename, but we don't have it; this
-                # could be because the sourcemap was not uploaded. We want to show the debug_id in the stacktrace as
-                # a hint to the user that they should upload the sourcemap.
-                frame["debug_id"] = str(debug_id_for_filename[code_file])
+def _apply_sourcemap(file, frames):
+    data = _postgres_fix(file.get_raw_data())
+    sm = ecma426.loads(data)
+    source_for_filename = get_sources_content(json.loads(data))
+
+    for frame, debug_id in frames:
+        generated_line = frame["lineno"] + FROM_DISPLAY
+        generated_column = (frame.get("colno") or 1) + FROM_DISPLAY
+        try:
+            mapping = sm.lookup_left(generated_line, generated_column)
+        except (IndexError, KeyError):
+            # Some source maps simply have no mapping for the generated line/column in the frame.
+            # We skip sourcemap enrichment for that frame and leave the original frame data intact.
+            frame["debug_id"] = debug_id
+            frame["sourcemap_error"] = (
+                f"Error mapping ({generated_line}, {generated_column}) into sourcemap ({frame['debug_id']})"
+            )
+            continue
+
+        if mapping.source in source_for_filename:
+            lines = source_for_filename[mapping.source]
+
+            frame["pre_context"] = lines[max(0, mapping.original_line - 5):mapping.original_line]
+            frame["context_line"] = lines[mapping.original_line]
+            frame["post_context"] = lines[mapping.original_line + 1:mapping.original_line + 5]
+            frame["lineno"] = mapping.original_line + TO_DISPLAY
+            frame["colno"] = mapping.original_column + TO_DISPLAY
+            frame['filename'] = mapping.source
+            frame['function'] = mapping.name
 
 
 def get_sourcemap_images(event_data, project):
@@ -283,7 +284,8 @@ def get_sourcemap_images(event_data, project):
         if "debug_id" in image and "code_file" in image and image["type"] == "sourcemap"
     }
 
-    metadata_obj_lookup = get_file_metadata_for_debug_ids(project, debug_id_for_filename.values(), "source_map")
+    metadata_obj_lookup = get_file_metadata_for_debug_ids(
+        project, debug_id_for_filename.values(), "source_map", defer_file_data=True)
 
     return [
         (basename(filename),

@@ -152,6 +152,19 @@ class ApplySourcemapsTestCase(TransactionTestCase):
 
         self.assertEqual(frames, original_frames)
 
+    def test_same_source_path_in_two_sourcemaps(self):
+        images = [
+            self._sourcemap("app.js", "src/index.ts", "startApp();"),
+            self._sourcemap("library.js", "src/index.ts", "initLibrary();"),
+        ]
+        app_frame = {"filename": "app.js", "lineno": 1}
+        library_frame = {"filename": "library.js", "lineno": 1}
+
+        self._apply_sourcemaps(images, [app_frame, library_frame])
+
+        self.assertEqual(app_frame["context_line"], "startApp();")
+        self.assertEqual(library_frame["context_line"], "initLibrary();")
+
 
 class ViewTests(TransactionTestCase):
     # we start with minimal "does this show something and not fully crash" tests and will expand from there.
