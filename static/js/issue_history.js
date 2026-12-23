@@ -10,7 +10,7 @@ function deleteComment(deleteUrl) {
     if (window.confirm("Are you sure you want to delete this comment?")) {
         fetch(deleteUrl, {
             method: 'POST',
-            headers: { "X-CSRFToken": csrftoken },
+            headers: { "X-CSRFToken": document.querySelector('input[name="csrfmiddlewaretoken"]').value },
         }).then((response) => {
             // yes this is super-indirect, but it "works for now" and we might revisit this whole bit anyway (e.g. use HTMX)
             // if we revisit this and figure out we want to do what we do here, but more directly (i.e. just post a form) read this one:
@@ -27,3 +27,15 @@ function submitOnCtrlEnter(e) {
         e.target.form.submit();
     }
 }
+
+document.querySelectorAll('textarea[name="comment"]').forEach((textarea) => {
+    textarea.addEventListener("keydown", submitOnCtrlEnter);
+});
+
+document.querySelectorAll(".js-edit-comment").forEach((button) => {
+    button.addEventListener("click", () => toggleCommentEditable(button));
+});
+
+document.querySelectorAll("[data-delete-url]").forEach((button) => {
+    button.addEventListener("click", () => deleteComment(button.dataset.deleteUrl));
+});

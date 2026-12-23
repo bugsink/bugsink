@@ -1,4 +1,4 @@
-{% load tailwind_tags version %}<!DOCTYPE html>
+{% load static tailwind_tags version %}<!DOCTYPE html>
 <html lang="en" data-theme="{% if user.is_authenticated %}{{ user.theme_preference }}{% else %}dark{% endif %}">
     <!-- version: {% version %} -->
 	<head>
@@ -9,20 +9,7 @@
 
         {% tailwind_preload_css %}
 		{% tailwind_css %}
-    <script>
-      // System theme detection and switching
-      (function() {
-        const html = document.documentElement;
-        function applySystemTheme() {
-          if (document.documentElement.getAttribute('data-theme') === 'system') {
-            const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            html.setAttribute('data-theme', isDark ? 'dark' : 'light');
-          }
-        }
-        applySystemTheme();
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySystemTheme);
-      })();
-    </script>
+    <script defer src="{% static 'js/theme.js' %}"></script>
 	</head>
 
 	<body class="dark:bg-slate-700 dark:text-slate-100">

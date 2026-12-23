@@ -49,7 +49,7 @@
                             {{ auth_token.token }}
                         </span>
                         <button type="button" id="token-toggle-{{ auth_token.id }}"
-                                onclick="toggleAuthToken({{ auth_token.id }})" aria-expanded="false"
+                                data-token-id="{{ auth_token.id }}" aria-expanded="false"
                                 aria-controls="token-revealed-{{ auth_token.id }}"
                                 class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 text-sm underline">
                             <span id="token-reveal-label-{{ auth_token.id }}">{% translate "Reveal" %}</span>
@@ -121,26 +121,9 @@
 
 </div>
 
-<script>
-function toggleAuthToken(id) {
-    const hiddenToken = document.getElementById('token-hidden-' + id);
-    const revealedToken = document.getElementById('token-revealed-' + id);
-    const toggleButton = document.getElementById('token-toggle-' + id);
-    const revealLabel = document.getElementById('token-reveal-label-' + id);
-    const hideLabel = document.getElementById('token-hide-label-' + id);
-    const reveal = revealedToken.classList.contains('hidden');
-
-    hiddenToken.classList.toggle('hidden', reveal);
-    revealedToken.classList.toggle('hidden', !reveal);
-    revealLabel.classList.toggle('hidden', reveal);
-    hideLabel.classList.toggle('hidden', !reveal);
-    toggleButton.setAttribute('aria-expanded', reveal);
-}
-
-</script>
-
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/auth_token_list.js' %}"></script>
 <script src="{% static 'js/copy.js' %}"></script>
 {% endblock %}
