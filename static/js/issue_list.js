@@ -1,40 +1,42 @@
 "use strict";
 
-function toggleContainedCheckbox(circleDiv) {
-    const checkbox = circleDiv.querySelector("[type=\"checkbox\"]");
-    checkbox.checked = !checkbox.checked;
-}
+const sort = document.getElementById("issue-sort");
+sort.addEventListener("change", () => sort.form.submit());
 
-function matchIssueCheckboxesStateToMain(elementContainingMainCheckbox) {
-    const mainCheckbox = elementContainingMainCheckbox.querySelector("[type=\"checkbox\"]");
-    const checkboxes = document.querySelectorAll(".js-issue-checkbox");
-    for (let i = 0; i < checkboxes.length; i++) {
-        checkboxes[i].checked = mainCheckbox.checked;
-    }
-}
+const mainCheckbox = document.querySelector(".js-main-checkbox");
+const issueCheckboxes = document.querySelectorAll(".js-issue-checkbox");
 
-function matchMainCheckboxStateToIssueCheckboxes() {
-    const checkboxes = document.querySelectorAll(".js-issue-checkbox");
-    let allChecked = true;
-    let allUnchecked = true;
+mainCheckbox?.addEventListener("change", () => {
+    issueCheckboxes.forEach((checkbox) => {
+        checkbox.checked = mainCheckbox.checked;
+    });
+});
 
-    for (let i = 0; i < checkboxes.length; i++) {
-        if (checkboxes[i].checked) {
-            allUnchecked = false;
+issueCheckboxes.forEach((checkbox) => {
+    checkbox.addEventListener("change", () => {
+        if (!document.querySelector(".js-issue-checkbox:not(:checked)")) {
+            mainCheckbox.checked = true;
+        } else if (!document.querySelector(".js-issue-checkbox:checked")) {
+            mainCheckbox.checked = false;
         }
-        if (!checkboxes[i].checked) {
-            allChecked = false;
-        }
-        if (!allChecked && !allUnchecked) {
-            break;
-        }
-    }
+    });
+});
 
-    const mainCheckbox = document.querySelector(".js-main-checkbox");
-    if (allChecked) {
-        mainCheckbox.checked = true;
-    }
-    if (allUnchecked) {
-        mainCheckbox.checked = false;
-    }
-}
+const confirmationBox = document.getElementById("deleteModal");
+document.getElementById("deleteButton").addEventListener("click", () => {
+    confirmationBox.style.display = "flex";
+});
+
+document.getElementById("cancelDelete").addEventListener("click", () => {
+    confirmationBox.style.display = "none";
+});
+
+document.getElementById("confirmDelete").addEventListener("click", () => {
+    const form = document.getElementById("issueForm");
+    const action = document.createElement("input");
+    action.type = "hidden";
+    action.name = "action";
+    action.value = "delete";
+    form.appendChild(action);
+    form.submit();
+});
