@@ -96,6 +96,9 @@ SPECTACULAR_SETTINGS = {
     'DESCRIPTION': 'Bugsink API Documentation',
     'VERSION': __version__,
     'SERVE_INCLUDE_SCHEMA': False,  # keep the docs clean and not document the docs endpoint itself.
+    'SWAGGER_UI_DIST': 'SIDECAR',
+    'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'SWAGGER_UI_SETTINGS': {'deepLinking': True, 'validatorUrl': None},
 
     "SECURITY": [
         {"bearerAuth": []}
