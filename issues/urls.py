@@ -3,7 +3,7 @@ from django.urls import path, register_converter
 from .views import (
     issue_list, global_issue_list, issue_event_stacktrace, issue_event_details, issue_event_list, issue_history,
     issue_grouping, issue_event_breadcrumbs, event_by_id, history_comment_new, history_comment_edit,
-    history_comment_delete, issue_tags, issue_markdown)
+    history_comment_delete, issue_tags, issue_markdown, issue_tracker_redirect)
 
 
 def regex_converter(passed_regex):
@@ -65,6 +65,7 @@ urlpatterns = [
 
     path('issue/<uuid:issue_pk>/tags/', issue_tags),
     path('issue/<uuid:issue_pk>/history/', issue_history),
+    path('issue/<uuid:issue_pk>/tracker/', issue_tracker_redirect, name="issue_tracker_redirect"),
     path('issue/<uuid:issue_pk>/grouping/', issue_grouping),
     path('issue/<uuid:issue_pk>/events/', issue_event_list),
     path('issue/<uuid:issue_pk>/md/', issue_markdown),

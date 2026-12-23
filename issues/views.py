@@ -46,6 +46,7 @@ from events.utils import (
     get_stacktrace_entries,
     get_thread_stacktrace_entries,
 )
+from .issue_tracker import build_issue_tracker_url
 from .markdown_issue import render_issue_md
 from .grouping_mechanisms import GROUPING_MECHANISMS, MECHANISM_INDEPENDENT_GROUPING
 
@@ -709,6 +710,17 @@ def issue_history(request, issue):
         "request_repr": _request_repr(last_event.get_parsed_data()) if last_event is not None else "",
         "mute_options": GLOBAL_MUTE_OPTIONS,
     })
+
+
+@atomic_for_request_method
+@issue_membership_required
+def issue_tracker_redirect(request, issue):
+    # the external URL is built on click only (it renders the full stacktrace); "" when no template is set
+    url = build_issue_tracker_url(issue)
+    if not url:
+        raise Http404("No issue tracker configured for this project")
+
+    return HttpResponseRedirect(url)
 
 @atomic_for_request_method
 @issue_membership_required
