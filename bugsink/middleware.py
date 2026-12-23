@@ -17,6 +17,16 @@ from performance.context_managers import count_queries
 performance_logger = logging.getLogger("bugsink.performance.views")
 
 
+class ContentSecurityPolicyMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response.headers.setdefault("Content-Security-Policy", "script-src 'self'")
+        return response
+
+
 class ContentEncodingCheckMiddleware:
     """
     We don't just globally interpret Content-Encoding for all views since:
