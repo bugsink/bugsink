@@ -151,11 +151,11 @@ MIDDLEWARE = [
     # and query count cover the full middleware chain.
     'bugsink.middleware.PerformanceStatsMiddleware',
 
+    'bugsink.middleware.ContentSecurityPolicyMiddleware',
     "bugsink.middleware.ContentEncodingCheckMiddleware",
     'bugsink.middleware.SetRemoteAddrMiddleware',
     'bugsink.middleware.DisallowChunkedMiddleware',
     'django.middleware.security.SecurityMiddleware',
-    'bugsink.middleware.ContentSecurityPolicyMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
