@@ -71,9 +71,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-    var csrftoken = '{{ csrf_token }}';
-</script>
 <script src="{% static 'js/entity_edit.js' %}"></script>
 <script src="{% static 'js/copy.js' %}"></script>
 {% endblock %}
