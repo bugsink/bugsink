@@ -154,3 +154,24 @@ function hideAllFrames() {
         chevron.classList.remove("rotate-180");
     });
 }
+
+document.querySelectorAll(".js-frame-header").forEach((header) => {
+    header.addEventListener("click", () => toggleFrameVisibility(header));
+});
+
+function bindFrameButtons(selector, action) {
+    document.querySelectorAll(selector).forEach((button) => {
+        button.addEventListener("click", () => {
+            action();
+            const menu = button.closest("details");
+            if (menu) {
+                menu.open = false;
+            }
+        });
+    });
+}
+
+bindFrameButtons(".js-show-all", showAllFrames);
+bindFrameButtons(".js-show-in-app", showInAppFrames);
+bindFrameButtons(".js-show-raise", showRaisingFrame);
+bindFrameButtons(".js-hide-all", hideAllFrames);

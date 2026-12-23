@@ -42,10 +42,10 @@
             {% if forloop.counter0 == 0 %}
             <div class="ml-auto flex flex-none place-content-end pb-4 lg:pb-0 xl:pb-4 2xl:pb-0"> {# pb-.. matches: 'buttons above titles, or not?' #}
                 <div class="hidden 3xl:flex place-content-end">
-                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3" onclick="showAllFrames()">Show all</button>
-                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3" onclick="showInAppFrames()">Show in-app</button>
-                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3" onclick="showRaisingFrame()">Show raise</button>
-                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3" onclick="hideAllFrames()">Collapse all</button>
+                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3 js-show-all">Show all</button>
+                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3 js-show-in-app">Show in-app</button>
+                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3 js-show-raise">Show raise</button>
+                    <button class="font-bold text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 pl-4 pr-4 pb-1 pt-1 mr-2 border-2 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 active:ring-3 js-hide-all">Collapse all</button>
                 </div>
 
                 <div class="3xl:hidden relative">
@@ -58,10 +58,10 @@
                         </summary>
 
                         <div class="absolute right-2 z-10 mt-1 min-w-40 bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 rounded-md shadow-lg">
-                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700" onclick="showAllFrames(); this.parentNode.parentNode.open = false;">Show all</button>
-                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700" onclick="showInAppFrames(); this.parentNode.parentNode.open = false;">Show in-app</button>
-                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700" onclick="showRaisingFrame(); this.parentNode.parentNode.open = false;">Show raise</button>
-                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700" onclick="hideAllFrames(); this.parentNode.parentNode.open = false;">Collapse all</button>
+                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700 js-show-all">Show all</button>
+                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700 js-show-in-app">Show in-app</button>
+                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700 js-show-raise">Show raise</button>
+                            <button class="block w-full text-left font-bold text-slate-500 dark:text-slate-300 pl-4 pr-4 pb-2 pt-2 hover:bg-slate-200 dark:hover:bg-slate-700 js-hide-all">Collapse all</button>
                         </div>
                     </details>
                 </div>
