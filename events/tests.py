@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.utils import timezone
 
-from bugsink.app_settings import override_settings as override_bugsink_settings
+from bugsink.app_settings import DEFAULTS, _sanitize, override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
 from projects.models import Project, ProjectMembership
 from issues.factories import get_or_create_issue
@@ -23,7 +23,8 @@ from .retention import (
 from .sparklines import (
     get_issue_event_sparkline, get_issue_list_event_sparklines, get_sparkline_range, get_y_labels)
 from .usage import EVENT_COUNTS_PER_HOUR_MAX_AGE, hour_bucket, record_event_counts
-from .utils import annotate_with_meta, annotate_var_with_meta, get_stacktrace_entries, get_sources_content
+from .utils import (
+    annotate_with_meta, annotate_var_with_meta, get_stacktrace_entries, get_sources_content, get_trace_url)
 from tags.models import EventTag, store_tags
 from tags.search import search_events
 
@@ -74,6 +75,33 @@ class StacktraceEntriesTestCase(RegularTestCase):
         })
 
         self.assertEqual(thread_stacktrace, entries[0]["stacktrace"])
+
+
+class TraceUrlTestCase(RegularTestCase):
+    TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+    def test_trace_id_is_filled_in(self):
+        self.assertEqual(
+            "https://jaeger.example.com/trace/4bf92f3577b34da6a3ce929d0e0e4736",
+            get_trace_url(self.TRACE_ID, "https://jaeger.example.com/trace/{trace_id}"))
+
+    def test_other_braces_in_template_are_kept(self):
+        self.assertEqual(
+            '/explore?left={"query":"4bf92f3577b34da6a3ce929d0e0e4736"}',
+            get_trace_url(self.TRACE_ID, '/explore?left={"query":"{trace_id}"}'))
+
+    def test_no_template(self):
+        self.assertIsNone(get_trace_url(self.TRACE_ID, None))
+
+    def test_invalid_trace_id(self):
+        for trace_id in [None, "../../admin", "4bf92f3577b34da6a3ce929d0e0e473", 12345,
+                         "4bf92f3577b34da6a3ce929d0e0e4736\n"]:
+            with self.subTest(trace_id=trace_id):
+                self.assertIsNone(get_trace_url(trace_id, "/trace/{trace_id}"))
+
+    def test_template_without_placeholder_is_rejected(self):
+        with self.assertRaisesRegex(AssertionError, "TRACE_URL_TEMPLATE must contain"):
+            _sanitize(dict(DEFAULTS, TRACE_URL_TEMPLATE="https://jaeger.example.com/trace/"))
 
 
 class SourcesContentTestCase(RegularTestCase):

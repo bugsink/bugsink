@@ -2,6 +2,7 @@ from os.path import basename
 from datetime import datetime, timezone
 from uuid import UUID
 import json
+import re
 import ecma426
 from issues.utils import get_values
 
@@ -17,6 +18,16 @@ from files.tasks import record_file_accesses
 # Dijkstra, sourcemaps and Python lists start at 0, but sentry-event frames, editors and our UI (lines/cols) start at 1.
 FROM_DISPLAY = -1
 TO_DISPLAY = 1
+
+TRACE_ID_RE = re.compile(r"[0-9a-fA-F]{32}")
+
+
+def get_trace_url(trace_id, url_template):
+    if not url_template or not isinstance(trace_id, str) or not TRACE_ID_RE.fullmatch(trace_id):
+        return None
+
+    # str.replace rather than str.format: templates like Grafana's Explore URLs contain literal braces
+    return url_template.replace("{trace_id}", trace_id)
 
 
 def _thread_title(thread):
