@@ -1,6 +1,8 @@
 import json
 import datetime
 import io
+from hashlib import sha1
+from uuid import uuid4
 
 from django.core.management import call_command
 from django.test import override_settings
@@ -12,6 +14,7 @@ from django.utils import timezone
 
 from bugsink.app_settings import override_settings as override_bugsink_settings
 from bugsink.test_utils import TransactionTestCase25251 as TransactionTestCase
+from files.models import File, FileMetadata
 from projects.models import Project, ProjectMembership
 from issues.factories import get_or_create_issue
 from issues.models import Issue, TurningPoint, TurningPointKind
@@ -23,7 +26,8 @@ from .retention import (
 from .sparklines import (
     get_issue_event_sparkline, get_issue_list_event_sparklines, get_sparkline_range, get_y_labels)
 from .usage import EVENT_COUNTS_PER_HOUR_MAX_AGE, hour_bucket, record_event_counts
-from .utils import annotate_with_meta, annotate_var_with_meta, get_stacktrace_entries, get_sources_content
+from .utils import (
+    annotate_with_meta, annotate_var_with_meta, apply_sourcemaps, get_stacktrace_entries, get_sources_content)
 from tags.models import EventTag, store_tags
 from tags.search import search_events
 
@@ -92,6 +96,74 @@ class SourcesContentTestCase(RegularTestCase):
                 {"offset": {"line": 9, "column": 0}, "map": {"sources": ["a.ts"], "sourcesContent": [None]}},
             ],
         }))
+
+
+class ApplySourcemapsTestCase(TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        self.project = Project.objects.create()
+
+    def _sourcemap(self, code_file, source, content, mappings="AAAA"):
+        data = json.dumps({
+            "version": 3,
+            "sources": [source],
+            "sourcesContent": [content],
+            "names": [],
+            "mappings": mappings,
+        }).encode()
+        file = File.objects.create(
+            checksum=sha1(data).hexdigest(), filename=code_file + ".map", size=len(data), data=data)
+        debug_id = str(uuid4())
+        FileMetadata.objects.create(
+            project=self.project, file=file, debug_id=debug_id, file_type="source_map", data="{}")
+        return {"type": "sourcemap", "code_file": code_file, "debug_id": debug_id}
+
+    def _apply_sourcemaps(self, images, frames):
+        apply_sourcemaps({
+            "debug_meta": {"images": images},
+            "exception": {"values": [{"stacktrace": {"frames": frames}}]},
+        }, self.project)
+
+    def test_source_context_around_the_original_line(self):
+        # AACA maps the first generated line to the second original line.
+        image = self._sourcemap("app.js", "app.ts", "start();\nrun();\nstop();", mappings="AACA")
+        frame = {"filename": "app.js", "lineno": 1}
+
+        self._apply_sourcemaps([image], [frame])
+
+        self.assertEqual(frame["filename"], "app.ts")
+        self.assertEqual(frame["lineno"], 2)
+        self.assertEqual(frame["pre_context"], ["start();"])
+        self.assertEqual(frame["context_line"], "run();")
+        self.assertEqual(frame["post_context"], ["stop();"])
+
+    def test_frames_without_a_line_number_or_source_text_are_left_alone(self):
+        images = [
+            self._sourcemap("app.js", "app.ts", "run();"),
+            self._sourcemap("lib.js", "lib.ts", None),
+        ]
+        frames = [
+            {"filename": "app.js"},
+            {"filename": "lib.js", "lineno": 1, "context_line": "f();"},
+        ]
+        original_frames = [frame.copy() for frame in frames]
+
+        self._apply_sourcemaps(images, frames)
+
+        self.assertEqual(frames, original_frames)
+
+    def test_same_source_path_in_two_sourcemaps(self):
+        images = [
+            self._sourcemap("app.js", "src/index.ts", "startApp();"),
+            self._sourcemap("library.js", "src/index.ts", "initLibrary();"),
+        ]
+        app_frame = {"filename": "app.js", "lineno": 1}
+        library_frame = {"filename": "library.js", "lineno": 1}
+
+        self._apply_sourcemaps(images, [app_frame, library_frame])
+
+        self.assertEqual(app_frame["context_line"], "startApp();")
+        self.assertEqual(library_frame["context_line"], "initLibrary();")
 
 
 class ViewTests(TransactionTestCase):

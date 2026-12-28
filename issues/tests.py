@@ -949,7 +949,7 @@ class ViewTests(TransactionTestCase):
                             {"filename": "broken.js", "lineno": 11, "colno": 36758, "in_app": True},
                             {"filename": "good.js", "lineno": 6, "colno": 12, "in_app": True},
                             {"filename": "good.js", "lineno": 7, "colno": 0, "in_app": True},
-                            {"filename": "good.js", "lineno": 8, "in_app": True},
+                            {"filename": "alias.js", "lineno": 8, "in_app": True},
                             {"filename": "zero-column.js", "lineno": 5, "colno": 0, "in_app": True},
                             {"filename": "no-column.js", "lineno": 4, "in_app": True},
                         ]
@@ -961,6 +961,7 @@ class ViewTests(TransactionTestCase):
                     {"type": "sourcemap", "code_file": "missing.js", "debug_id": str(missing_debug_id)},
                     {"type": "sourcemap", "code_file": "broken.js", "debug_id": str(broken_debug_id)},
                     {"type": "sourcemap", "code_file": "good.js", "debug_id": str(good_debug_id)},
+                    {"type": "sourcemap", "code_file": "alias.js", "debug_id": str(good_debug_id)},
                 ]
             },
         }
@@ -968,6 +969,7 @@ class ViewTests(TransactionTestCase):
 
         response = self.client.get(f"/issues/issue/{self.issue.id}/event/{event.id}/")
         self.assertEqual(200, response.status_code)
+        self.assertEqual(mock_ecma426_loads.call_count, 2)  # broken.js and good.js, also used for alias.js
         self.assertContains(response, f"No sourcemaps found for Debug ID {missing_debug_id}")
         self.assertContains(response, f"Error mapping (10, 36757) into sourcemap ({broken_debug_id})")
         self.assertContains(response, "missing.js</span> line <span class=\"font-bold\">3:9</span>.")
