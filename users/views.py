@@ -58,6 +58,9 @@ def user_list(request):
 
         if action == "activate":
             user = User.objects.get(pk=user_pk)
+            # Pending setup links must not become password resets after manual activation.
+            if not user.is_active:
+                user.emailverification_set.all().delete()
             user.is_active = True
             user.is_deactivated = False
             user.save()
@@ -102,8 +105,9 @@ def signup(request):
     if get_settings().USER_REGISTRATION != CB_ANYBODY:
         raise Http404("User self-registration is not allowed.")
 
+    verify_email = get_settings().USER_REGISTRATION_VERIFY_EMAIL
     password_hash = None
-    if request.method == 'POST':
+    if request.method == 'POST' and not verify_email:
         password = request.POST.get("password1")
         if password:
             password_hash = make_password(password)
@@ -111,61 +115,22 @@ def signup(request):
     atomic = immediate_atomic if request.method == 'POST' else durable_atomic
     with atomic():
         if request.method == 'POST':
-            form = UserCreationForm(request.POST, password_hash=password_hash)
+            form = UserCreationForm(request.POST, verify_email=verify_email, password_hash=password_hash)
 
             if form.is_valid():
-                if get_settings().USER_REGISTRATION_VERIFY_EMAIL:
-                    user = form.save(commit=False)
-                    user.is_active = False
-                    user.save()
-
+                user = form.save()
+                if verify_email:
                     verification = EmailVerification.objects.create(user=user, email=user.username)
                     delay_on_commit(send_confirm_email, user.username, verification.token)
 
                     return render(request, "users/confirm_email_sent.html", {"email": user.username})
 
-                user = form.save()
                 login(request, user)
                 return redirect('home')
         else:
-            form = UserCreationForm()
+            form = UserCreationForm(verify_email=verify_email)
 
         return render(request, "signup.html", {"form": form})
-
-
-@atomic_for_request_method
-def confirm_email(request, token=None):
-    cutoff = timezone.now() - timedelta(seconds=get_settings().USER_REGISTRATION_VERIFY_EMAIL_EXPIRY)
-
-    try:
-        verification = EmailVerification.objects.get(token=token, email=F("user__username"), created_at__gte=cutoff)
-    except EmailVerification.DoesNotExist:
-        # good enough (though a special page might be prettier)
-        raise Http404("Invalid or expired token")
-
-    if verification.user.is_active or verification.user.is_deactivated:
-        raise Http404("This account is not awaiting email confirmation.")
-
-    if request.method == 'POST':
-        # clean up expired tokens; doing this on POST requests is just fine, it saves us from having to run a cron
-        # job-like thing
-        EmailVerification.objects.filter(created_at__lt=cutoff).delete()
-
-        # We insist on POST requests to do the actual confirmation (at the cost of an extra click). See:
-        # https://softwareengineering.stackexchange.com/a/422579/168778
-        # there's no Django form (fields), there's just a button to generate the post request
-
-        verification.user.is_active = True
-        verification.user.save()
-        verification.delete()
-
-        # this mirrors the approach of what we do in password-resetting; and rightfully so because the in both cases
-        # access to email is assumed to be sufficient proof of identity.
-        login(request, verification.user)
-
-        return redirect('home')
-
-    return render(request, "users/confirm_email.html")
 
 
 @atomic_for_request_method
@@ -214,7 +179,7 @@ def request_reset_password(request):
 
 @never_cache
 @sensitive_post_parameters("new_password1", "new_password2")
-def reset_password(request, token=None):
+def reset_password(request, token=None, confirm_signup=False):
     # alternative name: set_password (because this one also works for initial setting of a password)
 
     password_hash = None
@@ -227,8 +192,9 @@ def reset_password(request, token=None):
     with atomic():
         cutoff = timezone.now() - timedelta(seconds=get_settings().USER_REGISTRATION_VERIFY_EMAIL_EXPIRY)
 
+        session_key = "_signup_token" if confirm_signup else "_password_reset_token"
         # no_bandit_expl: "set-password" is a URL marker, not a secret token.
-        verification_token = request.session.get("_password_reset_token") if token == "set-password" else token  # nosec B105
+        verification_token = request.session.get(session_key) if token == "set-password" else token  # nosec B105
 
         try:
             verification = EmailVerification.objects.get(
@@ -241,17 +207,23 @@ def reset_password(request, token=None):
         if user.is_deactivated:
             raise Http404("This account has been deactivated.")
 
+        if confirm_signup and user.is_active:
+            raise Http404("This account is not awaiting email confirmation.")
+
         next_url = request.POST.get("next", request.GET.get("next", reverse("home")))
 
-        if not is_safe_next_url(next_url, request):
+        if confirm_signup or not is_safe_next_url(next_url, request):
             next_url = reverse("home")
 
         # no_bandit_expl: "set-password" is a URL marker, not a secret token.
         if token != "set-password":  # nosec B105
             # Keep the bearer token out of the form URL and subsequent Referer headers.
-            request.session["_password_reset_token"] = verification.token
+            request.session[session_key] = verification.token
+            view_name = "confirm_email" if confirm_signup else "reset_password"
             # no_bandit_expl: "set-password" is a URL marker, not a secret token.
-            reset_url = reverse("reset_password", kwargs={"token": "set-password"})  # nosec B105
+            reset_url = reverse(view_name, kwargs={"token": "set-password"})  # nosec B105
+            if confirm_signup:
+                return redirect(reset_url)
             return redirect(reset_url + "?" + urlencode({"next": next_url}))
 
         if request.method == 'POST':
@@ -264,7 +236,7 @@ def reset_password(request, token=None):
                 user.is_active = True  # also completes initial setup for invited users
                 form.save()
 
-                request.session.pop("_password_reset_token", None)
+                request.session.pop(session_key, None)
                 login(request, user)
 
                 return redirect(next_url)
@@ -272,7 +244,9 @@ def reset_password(request, token=None):
         else:
             form = SetPasswordForm(user)
 
-        return render(request, "users/reset_password.html", {"form": form, "next": next_url})
+        return render(request, "users/reset_password.html", {
+            "form": form, "next": next_url, "confirm_signup": confirm_signup,
+        })
 
 
 @atomic_for_request_method

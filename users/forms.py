@@ -30,13 +30,18 @@ class UserCreationForm(BaseUserCreationForm):
     # USERNAME_FIELD to the other). But I'm not sure that this is the most future-proof way forward. In particular,
     # external systems (AD, OAuth, etc.) may have 2 fields rather than 1.
 
-    def __init__(self, *args, password_hash=None, **kwargs):
+    def __init__(self, *args, verify_email=False, password_hash=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.password_hash = password_hash
         self.fields['username'].validators = [EmailValidator()]
         self.fields['username'].label = "Email"
 
         self.fields['username'].help_text = None  # "Email" is descriptive enough
+
+        self.verify_email = verify_email
+        if verify_email:
+            del self.fields["password1"], self.fields["password2"]
+            return
 
         # the other conditions will be "revealed" when you trip'em up. Arguably that's an UX anti-pattern, but so is
         # having too many instructions. I'm erring on assuming my users are smart enough to pick a good password
@@ -76,9 +81,13 @@ class UserCreationForm(BaseUserCreationForm):
     def save(self, **kwargs):
         commit = kwargs.pop("commit", True)
         user = ModelForm.save(self, commit=False)
-        # Like SetPasswordForm.save, use the hash computed before taking the write lock.
-        user.password = self.password_hash
-        user._password = self.cleaned_data["password1"]
+        if self.verify_email:
+            user.is_active = False
+            user.set_unusable_password()
+        else:
+            # Like SetPasswordForm.save, use the hash computed before taking the write lock.
+            user.password = self.password_hash
+            user._password = self.cleaned_data["password1"]
         user.email = user.username
         if commit:
             user.save()

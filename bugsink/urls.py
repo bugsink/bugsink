@@ -12,7 +12,7 @@ from users.views import debug_email as debug_users_email
 from teams.views import debug_email as debug_teams_email
 from bugsink.app_settings import get_settings
 from users.views import (
-    LoginView, signup, confirm_email, resend_confirmation, request_reset_password, reset_password, preferences,
+    LoginView, signup, resend_confirmation, request_reset_password, reset_password, preferences,
     change_password)
 from ingest.views import download_envelope
 from files.views import chunk_upload, artifact_bundle_assemble, difs_assemble, api_root, api_catch_all
@@ -54,7 +54,7 @@ urlpatterns = [
 
     path("accounts/signup/", signup, name="signup"),
     path("accounts/resend-confirmation/", resend_confirmation, name="resend_confirmation"),
-    path("accounts/confirm-email/<str:token>/", confirm_email, name="confirm_email"),
+    path("accounts/confirm-email/<str:token>/", reset_password, {"confirm_signup": True}, name="confirm_email"),
 
     path("accounts/request-reset-password/", request_reset_password, name="request_reset_password"),
     path("accounts/reset-password/<str:token>/", reset_password, name="reset_password"),
