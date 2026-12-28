@@ -242,9 +242,11 @@ def project_members(request, project_pk):
                 raise PermissionDenied("Cannot show an account setup link for an existing inactive user")
             invite_link_notice = manual_invite_link_notice(invite_link, membership.user.email)
         elif action == "reinvite" and email_backend_delivers_mail():
-            user = User.objects.get(id=user_id)
-            _send_project_invite_email(user, project_pk)
-            messages.success(request, f"Invitation resent to {user.email}")
+            membership = get_object_or_404(
+                ProjectMembership.objects.select_related("user"),
+                project=project, user_id=user_id, accepted=False)
+            _send_project_invite_email(membership.user, project_pk)
+            messages.success(request, f"Invitation resent to {membership.user.email}")
 
     return _render_project_members(request, project, invite_link_notice)
 
