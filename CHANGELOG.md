@@ -1,5 +1,47 @@
 # Changes
 
+## 2.7.4 (28 December 2026)
+
+### Security
+
+* When signup requires email verification, the mailbox owner now chooses the password through the confirmation link.
+  Upgrading clears passwords for accounts still awaiting confirmation. Their unexpired links remain valid. If someone
+  else chose the password for an already activated account, its owner can replace it using **Forgot password**.
+  See `d14e4052` ([GHSA-vr56-39h4-q2pf](https://github.com/bugsink/bugsink/security/advisories/GHSA-vr56-39h4-q2pf)).
+* Team and project admins can only resend pending invitations for their own team or project. This closes a path that
+  disclosed other users' email addresses.
+  See `d2e937b9` ([GHSA-7pp3-pgr3-9q2m](https://github.com/bugsink/bugsink/security/advisories/GHSA-7pp3-pgr3-9q2m)).
+* Fix excessive CPU use during event grouping. A crafted event could delay processing of other events on the same
+  worker. See [GHSA-2v25-vv46-4g2x](https://github.com/bugsink/bugsink/security/advisories/GHSA-2v25-vv46-4g2x).
+* Apply `MAX_FILE_SIZE` to the total extracted size of an artifact bundle. A compressed upload could previously
+  exhaust disk space even when each file was within the limit.
+  See `81f6d142` ([GHSA-5g64-44cw-385x](https://github.com/bugsink/bugsink/security/advisories/GHSA-5g64-44cw-385x)).
+* When displaying a stack trace, parse each referenced source map once. This bounds memory use when an event refers
+  to the same map under many filenames.
+  See `47c29d2c` ([GHSA-g28p-pvx5-227f](https://github.com/bugsink/bugsink/security/advisories/GHSA-g28p-pvx5-227f)).
+
+Bugsink also sends a Content Security Policy that blocks inline JavaScript and only allows scripts served by Bugsink.
+The interactive API docs now work without contacting a third party. See #666.
+
+### Grouping
+
+Custom fingerprints now expand only the first `{{ default }}`. Events whose fingerprints repeat it may start a new
+issue after upgrading. See `f53ed7cb`.
+
+### Smaller fixes
+
+* Set `SNAPPEA_QUEUE_SIZE` to make ingestion return HTTP 429 when the digestion queue reaches the configured limit.
+  The limit is off by default. See #493.
+* Reject invalid minidump signatures on upload. If a minidump passes that check but cannot be read, keep the
+  accompanying event and show the error in Event Details. See #651.
+* Hide deleted projects and their data from direct canonical API requests while deletion is in progress. See #664.
+* Recognize duplicate event IDs on MariaDB and on MySQL and PostgreSQL installations with localized error messages.
+  See `dd3741c8` and `ce408d93`.
+* Show the correct source lines when different source maps contain the same path. See `47c29d2c`.
+* Make URLs in issue comments clickable. See #654.
+* Fix missing logos on account pages and improve spacing on the mobile signup page. See #662.
+* Update Ferrigments, the stack trace syntax highlighter, to 2.21.1.post1. See `bc834fa4`.
+
 ## 2.7.3 (8 December 2026)
 
 * Fix a migration conflict when upgrading directly from 2.6.3 or older. See #656.
