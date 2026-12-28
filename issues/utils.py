@@ -144,18 +144,20 @@ def get_key_with_mechanism_for_data(data, grouping_mechanism):
     calculated_type, calculated_value = mechanism.get_type_and_value_for_data(data)
 
     if fingerprint:
-        used_default = False
+        default_key = None
         parts = []
         for part in fingerprint:
             if part == "{{ default }}":
-                used_default = True
-                parts.append(mechanism.grouper(data, calculated_type, calculated_value))
+                # Include the default key no more than once, however often the fingerprint asks for it.
+                if default_key is None:
+                    default_key = mechanism.grouper(data, calculated_type, calculated_value)
+                    parts.append(default_key)
             else:
                 parts.append(str(part))
 
         return KeyWithMechanism(
             " ⋄ ".join(parts),
-            grouping_mechanism if used_default else MECHANISM_INDEPENDENT_GROUPING,
+            grouping_mechanism if default_key is not None else MECHANISM_INDEPENDENT_GROUPING,
         )
 
     return KeyWithMechanism(mechanism.grouper(data, calculated_type, calculated_value), grouping_mechanism)

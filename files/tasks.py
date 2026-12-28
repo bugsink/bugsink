@@ -1,5 +1,6 @@
 import re
 import logging
+import mmap
 import tempfile
 from datetime import timedelta
 from zipfile import ZipFile
@@ -57,9 +58,11 @@ FILE_BULK_MAX_BYTES = 16 * 1024 * 1024
 # known pattern for "one in code", such that we can at least warn if it's not the same at the actually reported one.
 # See #157
 IN_CODE_DEBUG_ID_REGEX = re.compile(
-    rb'e\._sentryDebugIds\[.*?\]\s*=\s*["\']([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["\']'
+    rb'e\._sentryDebugIds\[.*?(?:'
+    rb'\]\s*=\s*["\']([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["\']'
+    rb'|$)',  # No assignment on this line; skip it instead of searching again from the next opener.
+    re.MULTILINE,
 )
-DEBUG_ID_SCAN_TAIL_SIZE = 64 * 1024
 
 
 def create_chunk(checksum, data):
@@ -225,28 +228,11 @@ def extract_zip_entry_to_file(bundle_zip, entry_name, local_file, max_bytes, rea
 
 
 def find_in_code_debug_ids(local_file):
-    matches = set()
-    tail = b""
+    if local_file.seek(0, 2) == 0:
+        return set()
 
-    local_file.seek(0)
-    while True:
-        chunk = local_file.read(64 * 1024)
-        if not chunk:
-            break
-
-        haystack = tail + chunk
-        if len(haystack) > DEBUG_ID_SCAN_TAIL_SIZE:
-            cutoff = len(haystack) - DEBUG_ID_SCAN_TAIL_SIZE
-            scan_bytes = haystack[:cutoff]
-            tail = haystack[cutoff:]
-        else:
-            scan_bytes = b""
-            tail = haystack
-
-        matches.update(match.decode("ascii") for match in IN_CODE_DEBUG_ID_REGEX.findall(scan_bytes))
-
-    matches.update(match.decode("ascii") for match in IN_CODE_DEBUG_ID_REGEX.findall(tail))
-    return matches
+    with mmap.mmap(local_file.fileno(), 0, access=mmap.ACCESS_READ) as source:
+        return {match[1].decode("ascii") for match in IN_CODE_DEBUG_ID_REGEX.finditer(source) if match.lastindex}
 
 
 def process_artifact_bundle(bundle_checksum, chunk_checksums, project_ids):

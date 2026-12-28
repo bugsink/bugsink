@@ -5,6 +5,7 @@ from hashlib import sha1
 from uuid import uuid4
 
 from django.core.management import call_command
+from django.db import IntegrityError
 from django.test import override_settings
 from unittest import TestCase as RegularTestCase
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from issues.factories import get_or_create_issue
 from issues.models import Issue, TurningPoint, TurningPointKind
 
 from .models import InstallationEventCountsPerHour, IssueEventCountsPerHour, ProjectEventCountsPerHour, Event
+from .models import _is_duplicate_event
 from .factories import create_event
 from .retention import (
     eviction_target, should_evict, evict_for_max_events, get_epoch_bounds_with_irrelevance, filter_for_work)
@@ -32,6 +34,18 @@ from tags.models import EventTag, store_tags
 from tags.search import search_events
 
 User = get_user_model()
+
+
+class DuplicateEventTestCase(RegularTestCase):
+    def test_mysql_duplicate_entry_depends_on_the_key(self):
+        for key, duplicate_event in [
+            ("events_event.events_event_project_id_event_id_fb2c29a3_uniq", True),
+            ("events_event_project_id_event_id_fb2c29a3_uniq", True),
+            ("PRIMARY", False),
+        ]:
+            with self.subTest(key=key):
+                error = IntegrityError(1062, f"Doppelter Eintrag '1' für Schlüssel '{key}'")
+                self.assertEqual(_is_duplicate_event(error), duplicate_event)
 
 
 class StacktraceEntriesTestCase(RegularTestCase):

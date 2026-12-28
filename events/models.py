@@ -1,4 +1,3 @@
-import re
 import json
 import uuid
 
@@ -28,6 +27,24 @@ class Level(models.TextChoices):
 
 def maybe_empty(s):
     return "" if not s else s
+
+
+def _is_duplicate_event(error):
+    diag = getattr(error.__cause__, "diag", None)
+    if diag is not None:  # PostgreSQL
+        return (diag.sqlstate == "23505" and diag.table_name == "events_event"
+                and (diag.constraint_name or "").startswith("events_event_project_id_event_id_"))
+
+    if error.args == ("UNIQUE constraint failed: events_event.project_id, events_event.event_id",):  # SQLite
+        return True
+
+    if len(error.args) == 2 and error.args[0] == 1062:  # MySQL / MariaDB duplicate entry
+        # The last quoted field is the key name. MySQL includes the table, MariaDB omits it.
+        fields = error.args[1].rsplit("'", 2)
+        key = "events_event_project_id_event_id_fb2c29a3_uniq"
+        return len(fields) == 3 and fields[1] in (key, "events_event." + key)
+
+    return False
 
 
 def write_to_storage(event_id, parsed_data):
@@ -266,13 +283,7 @@ class Event(models.Model):
 
             return event, created
         except IntegrityError as e:
-            ignore_patterns = [
-                r".*unique constraint failed.*events_event.*project_id.*events_event.*event_id",  # sqlite
-                r".*duplicate entry.*for key.*events_event.events_event_project_id_event_id.*",  # mysql
-                r".*duplicate key value violates unique constraint.*events_event_project_id_event_id.*",  # postgres
-            ]
-
-            if not any(re.match(p, str(e).lower()) for p in ignore_patterns):
+            if not _is_duplicate_event(e):
                 raise
 
             return None, False

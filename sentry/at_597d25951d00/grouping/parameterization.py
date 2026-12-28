@@ -29,6 +29,10 @@ class ParameterizationRegex:
     lookbehind: str | None = None  # positive lookbehind prefix if needed
     lookahead: str | None = None  # positive lookahead postfix if needed
     counter: int = 0
+    # changed by Bugsink: on failure, skip positions where this rule is guaranteed to fail again.
+    skip_on_failure: str | None = None
+    # changed by Bugsink: cheap checks before trying the more expensive alternatives.
+    requires: re.Pattern[str] | None = None
 
     # These need to be used with `(?x)` tells the regex compiler to ignore comments
     # and unescaped whitespace, so we can use newlines and indentation for better legibility.
@@ -48,18 +52,37 @@ class ParameterizationRegex:
         Returns the compiled regex pattern for with as a named matching group and lookbehind/lookahead if needed.
         """
         if not hasattr(self, "_compiled_pattern"):
-            self._compiled_pattern = re.compile(rf"(?x){self.pattern}")
+            pattern = self.pattern
+            if self.skip_on_failure:
+                pattern += "|" + self.skip_on_failure
+            self._compiled_pattern = re.compile(rf"(?x){pattern}")
         return self._compiled_pattern
+
+    def search(self, content: str, pos: int) -> re.Match[str] | None:
+        # Only the actual rule has a named group. The other alternative consumes a failed run.
+        match = self.compiled_pattern.search(content, pos)
+        while match and match.lastgroup is None:
+            match = self.compiled_pattern.search(content, match.end())
+        return match
+
+
+_EMAIL_LOCAL_CHAR = r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]"""
 
 
 DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(
         name="email",
-        raw_pattern=r"""[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
+        requires=re.compile(r"@"),
+        # changed by Bugsink: SMTP limits the local part to 64 bytes (RFC 5321).
+        skip_on_failure=_EMAIL_LOCAL_CHAR + "+",
+        raw_pattern=_EMAIL_LOCAL_CHAR + r"""{1,64}@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*""",
     ),
     ParameterizationRegex(name="url", raw_pattern=r"""\b(wss?|https?|ftp)://[^\s/$.?#].[^\s]*"""),
     ParameterizationRegex(
         name="hostname",
+        requires=re.compile(r"\."),
+        # changed by Bugsink: starting later in these labels won't give us a different TLD.
+        skip_on_failure=r"\b(?:[a-zA-Z0-9\-]{1,63}\.)+",
         raw_pattern=r"""
             # Top 100 TLDs. The complete list is 1000s long.
             \b
@@ -73,6 +96,7 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
     ),
     ParameterizationRegex(
         name="ip",
+        requires=re.compile(r":[0-9a-fA-F:]|\.[0-9]"),
         raw_pattern=r"""
             (
                 ([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|
@@ -106,6 +130,7 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
     ParameterizationRegex(name="md5", raw_pattern=r"""\b[0-9a-fA-F]{32}\b"""),
     ParameterizationRegex(
         name="date",
+        requires=re.compile(r"\d"),
         raw_pattern=r"""
             # No word boundaries required around dates. Should there be?
             # RFC822, RFC1123, RFC1123Z
@@ -153,9 +178,15 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
                 (2[0-3]|[0-1][\d]):([0-5][\d])
                 (?::(60|[0-5][\d]))?\s+
                 ([-\+][\d]{2}[0-5][\d]|(?:UT|GMT|(?:E|C|M|P)(?:ST|DT)|[A-IK-Z]))
-            ) |
-            (datetime.datetime\(.*?\))
+            )
         """,
+    ),
+    # changed by Bugsink: if there's no closing parenthesis on this line we can skip the
+    # remaining datetime calls, but still need to recognize the other date formats above.
+    ParameterizationRegex(
+        name="date",
+        raw_pattern=r"datetime.datetime\(.*?\)",
+        skip_on_failure=r"datetime.datetime\(.*",
     ),
     ParameterizationRegex(name="duration", raw_pattern=r"""\b(\d+ms) | (\d(\.\d+)?s)\b"""),
     ParameterizationRegex(name="hex", raw_pattern=r"""\b0[xX][0-9a-fA-F]+\b"""),
@@ -183,7 +214,9 @@ DEFAULT_PARAMETERIZATION_REGEXES = [
 ]
 
 
-DEFAULT_PARAMETERIZATION_REGEXES_MAP = {r.name: r.pattern for r in DEFAULT_PARAMETERIZATION_REGEXES}
+DEFAULT_PARAMETERIZATION_REGEXES_MAP: dict[str, list[ParameterizationRegex]] = {}
+for rule in DEFAULT_PARAMETERIZATION_REGEXES:
+    DEFAULT_PARAMETERIZATION_REGEXES_MAP.setdefault(rule.name, []).append(rule)
 
 
 # changed by Bugsink: omitted Sentry's ParameterizationCallable,
@@ -193,48 +226,38 @@ DEFAULT_PARAMETERIZATION_REGEXES_MAP = {r.name: r.pattern for r in DEFAULT_PARAM
 
 class Parameterizer:
     def __init__(self, regex_pattern_keys: Sequence[str]):
-        self._parameterization_regex = self._make_regex_from_patterns(regex_pattern_keys)
+        self.rules = [rule for key in regex_pattern_keys for rule in DEFAULT_PARAMETERIZATION_REGEXES_MAP[key]]
         self.matches_counter: defaultdict[str, int] = defaultdict(int)
 
-    @staticmethod
-    def _make_regex_from_patterns(pattern_keys: Sequence[str]) -> re.Pattern[str]:
-        """
-        Takes list of pattern keys and returns a compiled regex pattern that matches any of them.
-
-        @param pattern_keys: A list of keys to match in the _parameterization_regex_components dict.
-        @returns: A compiled regex pattern that matches any of the given keys.
-        @raises: KeyError on pattern key not in the _parameterization_regex_components dict
-
-        The `(?x)` tells the regex compiler to ignore comments and unescaped whitespace,
-        so we can use newlines and indentation for better legibility in patterns above.
-        """
-
-        return re.compile(
-            rf"(?x){'|'.join(DEFAULT_PARAMETERIZATION_REGEXES_MAP[k] for k in pattern_keys)}"
-        )
-
+    # changed by Bugsink: let each rule search ahead independently. A failed email match can
+    # skip a whole word without preventing the hostname rule from looking inside that word.
     def parametrize_w_regex(self, content: str) -> str:
-        """
-        Replace all matches of the given regex in the content with a placeholder string.
+        rules = [rule for rule in self.rules if not rule.requires or rule.requires.search(content)]
+        matches = {}
+        parts = []
+        pos = 0
+        while pos < len(content):
+            first = None
+            for index, rule in enumerate(rules):
+                # Keep later matches until a replacement overlaps them. A failed search stays failed.
+                match = matches.get(index)
+                if index not in matches or (match and match.start() < pos):
+                    match = rule.search(content, pos)
+                    matches[index] = match
+                if match and (first is None or match.start() < first.start()):
+                    first = match
+                    if match.start() == pos:
+                        break
+            if first is None:
+                break
 
-        @param content: The string to replace matches in.
-        @param parameterization_regex: The compiled regex pattern to match.
-        @param match_callback: An optional callback function to call with the key of the matched pattern.
+            parts.append(content[pos:first.start()])
+            parts.append(f"<{first.lastgroup}>")
+            self.matches_counter[first.lastgroup] += 1
+            pos = first.end()
 
-        @returns: The content with all matches replaced with placeholders.
-        """
-
-        def _handle_regex_match(match: re.Match[str]) -> str:
-            # Find the first (should be only) non-None match entry, and sub in the placeholder. For
-            # example, given the groupdict item `('hex', '0x40000015')`, this returns '<hex>' as a
-            # replacement for the original value in the string.
-            for key, value in match.groupdict().items():
-                if value is not None:
-                    self.matches_counter[key] += 1
-                    return f"<{key}>"
-            return ""
-
-        return self._parameterization_regex.sub(_handle_regex_match, content)
+        parts.append(content[pos:])
+        return "".join(parts)
 
     # changed by Bugsink: omitted Sentry's experiment-running methods
     # (parametrize_w_experiments and get_successful_experiments).

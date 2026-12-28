@@ -31,7 +31,7 @@ GROUPING_MECHANISMS = [
     GroupingMechanism(
         BUGSINK_GROUPING_V2,
         "Value-normalized (latest)",
-        building_blocks_v1.get_type_and_value_for_data,
+        v2.get_type_and_value_for_data,
         v2.default_issue_grouper,
     ),
 ]

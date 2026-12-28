@@ -766,6 +766,13 @@ class FilesTests(TransactionTestCase):
         metadata = FileMetadata.objects.get(project=self.project, debug_id=debug_id, file_type="minified_source")
         self.assertEqual(contents, metadata.file.get_raw_data())
 
+    def test_in_code_debug_id_assignment_across_read_boundary(self):
+        debug_id = str(uuid4())
+        with tempfile.TemporaryFile() as source:
+            source.write(b" " * (64 * 1024 - 5))
+            source.write(f'e._sentryDebugIds[stack]\n= "{debug_id}"'.encode())
+            self.assertEqual(find_in_code_debug_ids(source), {debug_id})
+
     def test_artifact_bundle_rejects_overlong_file_type(self):
         checksum = self.create_artifact_bundle({
             "source.js": (b"contents", {"type": "x" * 256, "headers": {"debug-id": str(uuid4())}}),
