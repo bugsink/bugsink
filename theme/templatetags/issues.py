@@ -1,6 +1,7 @@
 from datetime import datetime
 import re
 from django import template
+from django.urls import reverse
 from ferrigments import RegexBudget, RegexBudgetExceeded, highlight, regex_budget
 from ferrigments.formatters import HtmlFormatter
 
@@ -19,6 +20,18 @@ register = template.Library()
 
 HIGHLIGHT_REGEX_STEPS = 3_000_000
 MAX_HIGHLIGHT_LINE_LENGTH = 2_000
+
+
+@register.simple_tag
+def issue_tracker_url(issue):
+    """The (internal) redirect URL when the project has an issue-tracker template, "" otherwise.
+
+    The actual external URL is built on click (issue_tracker_redirect view), not here: rendering it
+    on every issue page would render the full stacktrace each time.
+    """
+    if not issue.project.issue_tracker_url_template:
+        return ""
+    return reverse("issue_tracker_redirect", args=[issue.pk])
 
 
 @register.simple_tag

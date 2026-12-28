@@ -14,6 +14,7 @@ from bugsink.transaction import delay_on_commit
 
 from compat.dsn import build_dsn
 from issues.grouping_mechanisms import GROUPING_MECHANISM_CHOICES, CURRENT_GROUPING_MECHANISM
+from issues.issue_tracker import validate_issue_tracker_url_template
 
 from teams.models import TeamMembership, TeamRole, user_is_team_admin
 
@@ -85,6 +86,13 @@ class Project(models.Model):
     repository_url = models.CharField(
         _("Repository URL"), max_length=1000, blank=True, default="",
         help_text=_("Stored for reference; no integration."))
+    issue_tracker_url_template = models.CharField(
+        _("Issue tracker URL template"), max_length=2000, blank=True, default="",
+        validators=[validate_issue_tracker_url_template],
+        help_text=_(
+            "Link for the \"Create external issue\" button on issue pages. Placeholders: {title}, {project}, "
+            "{friendly_id}, {issue_url}, {stacktrace}. For example: "
+            "https://youtrack.example.com/newIssue?project=PRJ&summary={title}&description={issue_url}"))
     slug = models.SlugField(max_length=50, blank=False, null=False, unique=True)
     is_deleted = models.BooleanField(default=False)
 
