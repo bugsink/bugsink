@@ -30,6 +30,8 @@ issue after upgrading. See `f53ed7cb`.
 
 ### Smaller fixes
 
+* Use the configured `PORT` in Docker health checks. Containers listening on a port other than 8000 could be marked
+  unhealthy even when Bugsink was ready. See #668.
 * Set `SNAPPEA_QUEUE_SIZE` to make ingestion return HTTP 429 when the digestion queue reaches the configured limit.
   The limit is off by default. See #493.
 * Reject invalid minidump signatures on upload. If a minidump passes that check but cannot be read, keep the
