@@ -13,7 +13,7 @@ class VacuumIngestDirTestCase(TestCase):
         with TemporaryDirectory() as directory, override_settings(INGEST_STORE_BASE_DIR=directory):
             names = ["a" * 32, "b" * 32 + ".dmp"]
             for name in names + [name + "\n" for name in names]:
-                path = Path(directory, name)
+                path = Path(directory, name)  # nosec B380: all filenames are test literals
                 path.touch()
                 os.utime(path, (0, 0))
 
